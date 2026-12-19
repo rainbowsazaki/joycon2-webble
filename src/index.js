@@ -19,3 +19,4 @@ export { buildCommandPacket } from './command.js';
 export { parseInputReport05 } from './input.js';
 export * from './rumble.js';
 export * from './patterns.js';
+export { JoyCon2Pair } from './pair.js';

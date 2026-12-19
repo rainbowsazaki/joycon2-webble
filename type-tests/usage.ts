@@ -26,3 +26,12 @@ pad.onButton('A', () => {});
 pad.on('input', state => console.log(state.button));
 // @ts-expect-error 残量は不明な場合がある
 pad.battery.percent.toFixed();
+
+import { JoyCon2Pair } from '../dist/joycon2-webble.js';
+const pair = new JoyCon2Pair();
+pair.on('buttondown', ({ side, button }) => console.log(side, button));
+await pair.connect('L', { enableMouse: true });
+await pair.right?.reconnect();
+await pair.disconnect();
+// @ts-expect-error 左右を明示する
+await pair.connect('auto');

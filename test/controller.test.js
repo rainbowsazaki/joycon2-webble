@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
-import JoyCon2, { JOYCON2_UUIDS as UUID, buildCommandPacket, parseInputReport05 } from '../dist/joycon2-webble.js';
+import JoyCon2, { JoyCon2Pair, JOYCON2_UUIDS as UUID, buildCommandPacket, parseInputReport05 } from '../dist/joycon2-webble.js';
 
 const options = { side: 'R', enableMouse: false, enableImu: false };
 function mockBluetooth(t) {
@@ -44,7 +44,7 @@ function mockBluetooth(t) {
   };
   const previous = Object.getOwnPropertyDescriptor(navigator, 'bluetooth');
   Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: {
-    async requestDevice() { mock.requests++; return device; },
+    async requestDevice() { mock.requests++; return mock.selection ?? device; },
   } });
   t.after(() => {
     device.gatt.disconnect();
@@ -191,4 +191,42 @@ test('LED送信中でも短い振動の先頭パケットは省略しない', as
   assert.equal(packets.length, 2);
   assert.ok(packets[0].slice(2).some(Boolean));
   assert.ok(packets[1].slice(2).every(byte => byte === 0));
+});
+
+test('左右の入力と振動を独立して管理し、片側切断後も他方が使える', async t => {
+  const left = mockBluetooth(t);
+  const right = mockBluetooth(t);
+  left.device.id += '-L';
+  const pair = new JoyCon2Pair();
+  const events = [];
+  const off = pair.on('buttondown', ({ side, button }) => events.push([side, button]));
+  right.selection = left.device;
+  await pair.connect('L', options);
+  assert.equal(pair.connected, false);
+  right.selection = right.device;
+  right.failInit = true;
+  await assert.rejects(pair.connect('R', options), /notification/);
+  assert.equal(pair.left.connected, true);
+  right.failInit = false;
+  await Promise.all([pair.connect('R', options), pair.connect('R', options)]);
+  assert.equal(right.requests, 3);
+  assert.equal(pair.connected, true);
+  left.report(4);
+  right.report(8);
+  assert.deepEqual(events, [['L', 'b'], ['R', 'a']]);
+  assert.equal(pair.isPressed('a'), true);
+  await pair.vibrate(100);
+  await pair.disconnect('R');
+  assert.equal(pair.connected, false);
+  assert.equal(pair.isPressed('a'), false);
+  assert.equal(pair.isPressed('b'), true);
+  await pair.right.reconnect();
+  right.report(8);
+  assert.equal(events.length, 3);
+  off();
+  await pair.disconnect();
+  for (const mock of [left, right]) {
+    assert.equal(mock.device.gatt.connected, false);
+    assert.ok(mock.writes.some(packet => packet.length === 17 && packet.slice(2).some(Boolean)));
+  }
 });

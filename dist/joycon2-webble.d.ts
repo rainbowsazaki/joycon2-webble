@@ -131,3 +131,21 @@ export class JoyCon2 extends EventTarget {
   stopRumble(): Promise<void>;
 }
 export default JoyCon2;
+
+export interface PairEvents {
+  input: InputState;
+  buttondown: ButtonDetail & { side: Side };
+  buttonup: ButtonDetail & { side: Side };
+  disconnect: { side: Side };
+  error: JoyCon2Events['error'] & { side: Side };
+}
+export class JoyCon2Pair extends EventTarget {
+  readonly left: JoyCon2 | null;
+  readonly right: JoyCon2 | null;
+  readonly connected: boolean;
+  connect(side: Side, options?: Omit<ConnectOptions, 'side'>): Promise<JoyCon2>;
+  disconnect(side?: Side): Promise<void>;
+  on<K extends keyof PairEvents>(type: K, listener: (detail: PairEvents[K]) => void): () => void;
+  isPressed(button: Button): boolean;
+  vibrate(durationMs?: number): Promise<void>;
+}
