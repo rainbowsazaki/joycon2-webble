@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joy-Con 2 • 左右の入力確認</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #10161e; color: #f4f7fa; font: 16px/1.55 system-ui, sans-serif }
+  main { width: min(980px, 94%); margin: 4vh auto }
+  header, .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+  h1 { font-size: clamp(20px, 4vw, 28px); margin: 0 auto 0 0 }
+  p, dt, small { color: #b8c6d5 }
+  #pads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 18px }
+  article { background: #1b2531; border-radius: 18px; padding: 20px; border-top: 4px solid var(--accent) }
+  h2 { margin: 0 auto 0 0; font-size: 21px; color: var(--accent) }
+  button { border: 1px solid #52657a; background: #253343; color: inherit; padding: 9px 13px; font: inherit; border-radius: 9px; cursor: pointer }
+  button:enabled:hover { border-color: white }
+  button:disabled { opacity: .45; cursor: default }
+  button.primary { color: #0a1720; background: var(--accent); border-color: transparent; font-weight: bold }
+  .status { display: block; min-height: 2em; margin: 12px 0; overflow-wrap: anywhere }
+  .stick { width: 126px; height: 126px; margin: 22px auto; border-radius: 50%; border: 1px solid #60768a; position: relative;
+    background: linear-gradient(transparent 49.5%, #435466 49.5% 50.5%, transparent 50.5%), linear-gradient(90deg, transparent 49.5%, #435466 49.5% 50.5%, transparent 50.5%), #111923 }
+  .stick span { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); translate: -50% -50% }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 9px; font-size: 14px }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
+  #message { color: #ffbe9a }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Joy-Con 2　左右の入力確認</h1>
+    <button id="buzz" disabled>接続中の本体を振動</button>
+    <button id="close" disabled>すべて切断</button>
+  </header>
+  <p>左右の「接続」を順に押し、対応する機器を選びます。片側だけでも試せます。</p>
+  <output id="message"></output>
+  <section id="pads"></section>
+  <p>中心補正はスティックから手を離した状態で行ってください。傾きは静止時の目安です。回転角がずれたら基準をリセットしてください。</p>
+</main>
+<template>
+  <article>
+    <div class="row"><h2></h2><button class="primary">接続</button><button class="retry">再接続</button><button class="stop">切断</button></div>
+    <output class="status">未接続</output>
+    <div class="stick"><span></span></div>
+    <dl>
+      <dt>ボタン</dt><dd class="buttons"></dd>
+      <dt>スティック</dt><dd class="direction"></dd>
+      <dt>マウス ΔX / ΔY</dt><dd class="mouse"></dd>
+      <dt>傾き ロール / ピッチ</dt><dd class="tilt"></dd>
+      <dt>回転 X / Y / Z</dt><dd class="rotation"></dd>
+      <dt>シェイク回数</dt><dd class="shakes"></dd>
+      <dt>バッテリー</dt><dd class="battery"></dd>
+    </dl>
+    <div class="row"><button class="center">中心補正</button><button class="reset">回転リセット</button><button class="pulse">振動</button></div>
+  </article>
+</template>
+<script type="module">
+import JoyCon2, { JoyCon2Pair } from '../dist/joycon2-webble.js';
+
+const pair = new JoyCon2Pair();
+const buzz = document.querySelector('#buzz');
+const closeAll = document.querySelector('#close');
+const message = document.querySelector('#message');
+const panels = [];
+const degrees = value => value.toFixed(1) + '°';
+
+function refresh() {
+  const any = pair.left?.connected || pair.right?.connected;
+  buzz.disabled = closeAll.disabled = !any || panels.some(panel => panel.busy);
+  panels.forEach(panel => panel.refresh());
+}
+
+for (const side of ['L', 'R']) {
+  const card = document.querySelector('template').content.firstElementChild.cloneNode(true);
+  document.querySelector('#pads').append(card);
+  const left = side === 'L';
+  card.style.setProperty('--accent', left ? '#71d8f8' : '#ffa480');
+  card.querySelector('h2').textContent = left ? '左　L' : '右　R';
+  const el = name => card.querySelector('.' + name);
+  const status = el('status');
+  const dot = el('stick').firstElementChild;
+  let shakes = 0;
+  const current = () => left ? pair.left : pair.right;
+  const panel = {
+    busy: false,
+    refresh() {
+      const pad = current();
+      el('primary').disabled = panel.busy || !!pad?.connected || !JoyCon2.isSupported();
+      el('retry').disabled = panel.busy || !pad || pad.connected;
+      for (const name of ['stop', 'center', 'reset', 'pulse']) {
+        el(name).disabled = panel.busy || !pad?.connected;
+      }
+      if (!pad?.connected) {
+        card.querySelectorAll('dd').forEach(dd => { dd.textContent = '—'; });
+        dot.style.transform = '';
+      }
+    },
+  };
+  panels.push(panel);
+
+  function render(state) {
+    if (state.side !== side) return;
+    const { stick, mouse, battery, buttons } = state;
+    const motion = current().motion;
+    dot.style.transform = 'translate(' + stick.x * 54 + 'px,' + -stick.y * 54 + 'px)';
+    el('buttons').textContent = Object.keys(buttons).filter(key => buttons[key]).join(' · ') || '—';
+    el('direction').textContent = stick.angle === null ? '中央' : stick.direction + ' ' + degrees(stick.angle);
+    el('mouse').textContent = mouse.onSurface ? mouse.dx + ' / ' + mouse.dy : '非接地';
+    el('tilt').textContent = motion?.tilt ? [motion.tilt.roll, motion.tilt.pitch].map(degrees).join(' / ') : '—';
+    el('rotation').textContent = motion ? Object.values(motion.rotation).map(degrees).join(' / ') : '—';
+    if (motion?.shake) shakes++;
+    el('shakes').textContent = shakes;
+    el('battery').textContent = battery.percent === null ? '—' : battery.percent + '%' + (battery.charging ? ' 充電中' : '');
+  }
+  pair.on('input', render);
+  pair.on('disconnect', event => {
+    if (event.side !== side) return;
+    shakes = 0;
+    status.value = '切断しました';
+    refresh();
+  });
+  pair.on('error', event => {
+    if (event.side === side) status.value = event.error.message;
+  });
+  async function run(action, text) {
+    panel.busy = true;
+    refresh();
+    try {
+      await action();
+      status.value = text;
+    } catch (error) {
+      status.value = error.message;
+    } finally {
+      panel.busy = false;
+      refresh();
+    }
+  }
+  el('primary').onclick = () => run(() => pair.connect(side), '接続中');
+  el('retry').onclick = () => run(() => current().reconnect(), '再接続しました');
+  el('stop').onclick = () => run(() => pair.disconnect(side), '切断しました');
+  el('center').onclick = () => run(() => current().calibrateStick(), '中心を補正しました');
+  el('reset').onclick = () => run(() => current().resetMotion(), '回転の基準をリセットしました');
+  el('pulse').onclick = () => run(() => current().vibrate(120, 0.5), '接続中');
+}
+buzz.onclick = () => pair.vibrate(120, 0.5).catch(error => { message.value = error.message; });
+closeAll.onclick = () => pair.disconnect().catch(error => { message.value = error.message; });
+if (!JoyCon2.isSupported()) message.value = 'この環境では Web Bluetooth を利用できません。';
+refresh();
+</script>
+</body>
+</html>
