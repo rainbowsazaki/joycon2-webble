@@ -152,6 +152,8 @@ function decodeReport(view, side, deadzone, calibration) {
     surfaceRaw: view.getUint16(22, true),
     onSurface: view.getUint16(22, true) < 1e3 && view.getUint16(22, true) > 0
   } : { x: 0, y: 0, quality: 0, surfaceRaw: 0, onSurface: false };
+  mouse.dx = 0;
+  mouse.dy = 0;
   const magnetometer = len >= 31 ? {
     x: view.getInt16(25, true),
     y: view.getInt16(27, true),
@@ -208,6 +210,16 @@ function decodeReport(view, side, deadzone, calibration) {
     imu,
     rawLength: len
   };
+}
+function delta(current, previous) {
+  return current - previous << 16 >> 16;
+}
+function updateMouse(mouse, previous, sensitivity, threshold) {
+  mouse.onSurface = mouse.surfaceRaw > 0 && mouse.surfaceRaw < threshold;
+  if (previous?.onSurface && mouse.onSurface) {
+    mouse.dx = delta(mouse.x, previous.x) * sensitivity;
+    mouse.dy = delta(mouse.y, previous.y) * sensitivity;
+  }
 }
 
 // src/rumble.js
@@ -438,6 +450,7 @@ var lastDisconnectMap = /* @__PURE__ */ new Map();
 var neutral = parseInputReport05(new DataView(new ArrayBuffer(0)));
 Object.freeze(neutral.stick);
 Object.freeze(neutral.battery);
+Object.freeze(neutral.mouse);
 function validateButton(button) {
   if (!Object.hasOwn(neutral.buttons, button)) throw new RangeError("Unknown button: " + button);
 }
@@ -447,6 +460,8 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     validateInput(side, deadzone);
     integer(rumbleTickMs, "rumbleTickMs", 2147483647, 1);
     this.side = side;
+    this._sensitivity = 1;
+    this._surfaceThreshold = 1e3;
     this.deadzone = deadzone;
     this._calibration = void 0;
     this.rumbleTickMs = rumbleTickMs;
@@ -491,6 +506,17 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
   }
   resetStickCalibration() {
     this._calibration = void 0;
+  }
+  get mouse() {
+    return this.lastState?.mouse ?? neutral.mouse;
+  }
+  configureMouse({ sensitivity = this._sensitivity, surfaceThreshold = this._surfaceThreshold } = {}) {
+    if (!Number.isFinite(sensitivity) || sensitivity <= 0) {
+      throw new RangeError("sensitivity は正の数で指定してください。");
+    }
+    integer(surfaceThreshold, "surfaceThreshold", 65536, 1);
+    this._sensitivity = sensitivity;
+    this._surfaceThreshold = surfaceThreshold;
   }
   get battery() {
     return this.lastState?.battery ?? neutral.battery;
@@ -854,7 +880,16 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     const view = event.target.value;
     this.dispatchEvent(new CustomEvent("rawreport", { detail: view }));
     const state = decodeReport(view, this.side, this.deadzone, this._calibration);
+    const previous = this.lastState;
+    updateMouse(state.mouse, previous?.mouse, this._sensitivity, this._surfaceThreshold);
     this.lastState = state;
+    const { battery, mouse } = state;
+    if (mouse.dx || mouse.dy) {
+      this.dispatchEvent(new CustomEvent("mousemove", { detail: mouse }));
+    }
+    if (state.rawLength >= 34 && (previous?.battery.percent !== battery.percent || previous?.battery.charging !== battery.charging)) {
+      this.dispatchEvent(new CustomEvent("batterychange", { detail: battery }));
+    }
     for (const [name, pressed] of Object.entries(state.buttons)) {
       const prev = Boolean(this._prevButtons[name]);
       if (pressed && !prev) {

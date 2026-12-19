@@ -1,7 +1,7 @@
 import { integer, validateFlags, validateInput } from './validation.js';
 import { JOYCON2_COMPANY_ID, JOYCON2_UUIDS, JOYCON2_PLAYER_LEDS, JOYCON2_FEATURE_FLAGS } from './constants.js';
 import { buildCommandPacket } from './command.js';
-import { decodeReport, parseInputReport05 } from './input.js';
+import { decodeReport, parseInputReport05, updateMouse } from './input.js';
 import { buildHdRumble2Packet } from './rumble.js';
 import { parseRumbleJson, RUMBLE_PRESETS, RUMBLE_JSON_EXAMPLES } from './patterns.js';
 
@@ -10,6 +10,7 @@ const lastDisconnectMap = new Map();
 const neutral = parseInputReport05(new DataView(new ArrayBuffer(0)));
 Object.freeze(neutral.stick);
 Object.freeze(neutral.battery);
+Object.freeze(neutral.mouse);
 
 function validateButton(button) {
   if (!Object.hasOwn(neutral.buttons, button)) throw new RangeError('Unknown button: ' + button);
@@ -25,6 +26,8 @@ export class JoyCon2 extends EventTarget {
     validateInput(side, deadzone);
     integer(rumbleTickMs, 'rumbleTickMs', 2147483647, 1);
     this.side = side;
+    this._sensitivity = 1;
+    this._surfaceThreshold = 1000;
     this.deadzone = deadzone;
     this._calibration = undefined;
     this.rumbleTickMs = rumbleTickMs;
@@ -74,6 +77,19 @@ export class JoyCon2 extends EventTarget {
 
   resetStickCalibration() {
     this._calibration = undefined;
+  }
+
+  get mouse() {
+    return this.lastState?.mouse ?? neutral.mouse;
+  }
+
+  configureMouse({ sensitivity = this._sensitivity, surfaceThreshold = this._surfaceThreshold } = {}) {
+    if (!Number.isFinite(sensitivity) || sensitivity <= 0) {
+      throw new RangeError('sensitivity は正の数で指定してください。');
+    }
+    integer(surfaceThreshold, 'surfaceThreshold', 65536, 1);
+    this._sensitivity = sensitivity;
+    this._surfaceThreshold = surfaceThreshold;
   }
 
   get battery() {
@@ -480,7 +496,17 @@ export class JoyCon2 extends EventTarget {
     this.dispatchEvent(new CustomEvent('rawreport', { detail: view }));
 
     const state = decodeReport(view, this.side, this.deadzone, this._calibration);
+    const previous = this.lastState;
+    updateMouse(state.mouse, previous?.mouse, this._sensitivity, this._surfaceThreshold);
     this.lastState = state;
+    const { battery, mouse } = state;
+    if (mouse.dx || mouse.dy) {
+      this.dispatchEvent(new CustomEvent('mousemove', { detail: mouse }));
+    }
+    if (state.rawLength >= 34 && (previous?.battery.percent !== battery.percent ||
+        previous?.battery.charging !== battery.charging)) {
+      this.dispatchEvent(new CustomEvent('batterychange', { detail: battery }));
+    }
 
     for (const [name, pressed] of Object.entries(state.buttons)) {
       const prev = Boolean(this._prevButtons[name]);

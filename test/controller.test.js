@@ -255,3 +255,41 @@ test('スティックの中心と可動幅を補正し、角度と8方向を判�
   assert.equal(pad.stick.angle, 270);
   assert.equal(pad.stick.magnitude, 1);
 });
+
+test('マウスは接地中だけ差分を通知し、座標折り返しと持ち上げを扱う', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  const moves = [];
+  pad.on('mousemove', ({ dx, dy }) => moves.push([dx, dy]));
+  const report = (x, y, surface) => mock.report(0, view => {
+    view.setUint16(16, x, true);
+    view.setUint16(18, y, true);
+    view.setUint16(22, surface, true);
+  });
+  assert.throws(() => pad.configureMouse({ sensitivity: -1 }));
+  pad.configureMouse({ sensitivity: 2, surfaceThreshold: 100 });
+  report(65535, 1, 10);
+  report(1, 65535, 10);
+  report(100, 100, 100);
+  assert.equal(pad.mouse.onSurface, false);
+  report(500, 500, 10);
+  assert.equal(pad.mouse.dx, 0);
+  report(497, 506, 10);
+  assert.deepEqual(moves, [[4, -4], [-6, 12]]);
+  await pad.disconnect();
+  await pad.reconnect();
+  report(500, 500, 10);
+  assert.equal(pad.mouse.dx, 0);
+});
+
+test('初回と残量・充電状態の変化時にだけバッテリーを通知する', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  const values = [];
+  pad.on('batterychange', ({ percent, charging }) => values.push([percent, charging]));
+  mock.report(0);
+  mock.report(0);
+  mock.report(0, v => v.setUint8(33, 1));
+  mock.report(0, v => v.setUint16(31, 4150, true));
+  assert.deepEqual(values, [[80, false], [80, true], [100, false]]);
+});

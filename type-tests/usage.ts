@@ -38,3 +38,6 @@ await pair.connect('auto');
 pad.calibrateStick({ centerX: 2000, rangeX: 1350 });
 console.log(pad.stick.direction, pad.stick.angle?.toFixed());
 pad.resetStickCalibration();
+pad.configureMouse({ sensitivity: 1.5 });
+pad.on('mousemove', ({ dx, dy }) => console.log(dx, dy));
+pad.on('batterychange', ({ percent }) => console.log(percent));

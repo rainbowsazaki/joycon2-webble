@@ -27,7 +27,7 @@ export interface InputState {
   stick: Stick;
   leftStick: Stick;
   rightStick: Stick;
-  mouse: { x: number; y: number; quality: number; surfaceRaw: number; onSurface: boolean };
+  mouse: { x: number; y: number; dx: number; dy: number; quality: number; surfaceRaw: number; onSurface: boolean };
   magnetometer: Vector3;
   battery: Battery;
   imu: { timestamp: number; temperatureC: number | null; accel: Vector3; gyro: Vector3 };
@@ -75,6 +75,8 @@ export interface ButtonDetail { button: Button; state: InputState }
 export interface JoyCon2Events {
   input: InputState;
   rawreport: DataView;
+  mousemove: InputState['mouse'];
+  batterychange: Battery;
   buttondown: ButtonDetail;
   buttonup: ButtonDetail;
   disconnect: { side: Side };
@@ -116,6 +118,8 @@ export class JoyCon2 extends EventTarget {
   calibrateStick(options?: Partial<StickCalibration>): StickCalibration;
   resetStickCalibration(): void;
   readonly battery: Battery;
+  readonly mouse: InputState['mouse'];
+  configureMouse(options?: { sensitivity?: number; surfaceThreshold?: number }): void;
   deadzone: number;
   rumbleTickMs: number;
   reconnect(): Promise<JoyCon2>;

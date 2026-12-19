@@ -105,6 +105,9 @@ export function decodeReport(view, side, deadzone, calibration) {
         }
       : { x: 0, y: 0, quality: 0, surfaceRaw: 0, onSurface: false };
 
+  mouse.dx = 0;
+  mouse.dy = 0;
+
   const magnetometer =
     len >= 0x1f
       ? {
@@ -170,4 +173,17 @@ export function decodeReport(view, side, deadzone, calibration) {
     imu,
     rawLength: len,
   };
+}
+
+// 16ビット座標の折り返しを考慮し、最短の符号付き差分に変換する。
+function delta(current, previous) {
+  return ((current - previous) << 16) >> 16;
+}
+
+export function updateMouse(mouse, previous, sensitivity, threshold) {
+  mouse.onSurface = mouse.surfaceRaw > 0 && mouse.surfaceRaw < threshold;
+  if (previous?.onSurface && mouse.onSurface) {
+    mouse.dx = delta(mouse.x, previous.x) * sensitivity;
+    mouse.dy = delta(mouse.y, previous.y) * sensitivity;
+  }
 }
