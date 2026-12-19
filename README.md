@@ -4,6 +4,8 @@ Web Bluetooth で Joy-Con 2 に接続し、ボタンやセンサーの入力を�
 
 [日本語 API リファレンス](docs/api.md) · [ボタン入力・振動・再接続のサンプル](examples/buttons.html)
 
+左右を同時に使う場合は [左右の入力確認サンプル](examples/pair.html) を参照してください。開発サーバーの起動後は [左右の入力確認を開く](http://127.0.0.1:8000/examples/pair.html) から接続できます。
+
 ## 使い方
 
 [dist/joycon2-webble.js](dist/joycon2-webble.js) を HTML と同じ場所にコピーします。実行時に追加のライブラリは不要です。Web Bluetooth 対応ブラウザで HTTPS または localhost から開き、接続ボタンを押して Joy-Con 2 を選択します。
@@ -53,6 +55,8 @@ npm run dev
 | 場所 | 内容 |
 | --- | --- |
 | src/index.js | 公開 API の入口 |
+| src/pair.js | 左右の同時接続とイベント管理 |
+| src/motion.js | 傾き、相対回転角、シェイク検出 |
 | src/controller.js | 接続、イベント、LED、振動の再生制御 |
 | src/constants.js、src/command.js | BLE の定数とコマンド生成 |
 | src/input.js | ボタン、スティック、センサーなどの入力解析 |
