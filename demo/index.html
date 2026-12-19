@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Joy-Con 2 Web Bluetooth Studio — HD振動2 JSONエディタ</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="container">
+    <header class="card row between">
+      <div>
+        <div class="row">
+          <span class="badge badge-sky">Web Bluetooth API</span>
+          <span id="supportBadge" class="badge">API確認中...</span>
+        </div>
+        <h1>Joy-Con 2 Web Bluetooth Studio</h1>
+        <div class="muted">HD振動2（JSONパターン再生＋2バンド手動制御）＋ボタン・スティック・6軸IMU・マウスセンサー・LED</div>
+      </div>
+      <div class="row">
+        <button id="connectLBtn" class="btn-sky">Joy-Con 2 (L) 接続</button>
+        <button id="connectRBtn" class="btn-rose">Joy-Con 2 (R) 接続</button>
+        <button id="simToggleBtn">シミュレーション: OFF</button>
+        <button id="disconnectBtn" disabled>切断</button>
+      </div>
+    </header>
+
+    <div class="card row between" style="padding: 12px 16px;">
+      <div class="row">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText" style="font-size: 13px; color: #cbd5e1;">未接続 — Joy-Con 2 のシンクロボタンを押して LED 点滅中に接続してください。</span>
+      </div>
+      <div class="row muted">
+        <label class="row" style="gap:6px; cursor:pointer;">
+          <input id="bluefyToggle" type="checkbox" />
+          <span>Bluefy互換フィルタ (iOS)</span>
+        </label>
+        <span id="rateReadout" class="mono">0 Hz</span>
+      </div>
+    </div>
+
+    <!-- JSON Pattern Studio -->
+    <section class="card" style="border-color: rgba(56, 189, 248, 0.35);">
+      <div class="row between" style="margin-bottom: 12px;">
+        <div>
+          <h2>JSON 振動パターン エディタ & 再生 <span class="badge badge-sky">playRumbleJson()</span></h2>
+          <div class="muted">サンプルを選んでそのまま再生したり、周波数・振幅・時間・repeat を JSON で編集して即テストできます</div>
+        </div>
+        <div class="row">
+          <button id="jsonPlayBtn" class="btn-emerald">JSON パターン再生</button>
+          <button id="jsonStopBtn">停止</button>
+          <button id="jsonFormatBtn" class="btn-chip">整形</button>
+          <button id="jsonCopyBtn" class="btn-chip">JSONコピー</button>
+        </div>
+      </div>
+
+      <div class="muted" style="margin-bottom: 6px; font-weight: 600;">振動パターンの例（クリックで読み込み）</div>
+      <div id="jsonExampleBar" class="row" style="margin-bottom: 12px;"></div>
+
+      <div class="grid-2">
+        <div>
+          <textarea id="jsonEditor" class="mono" spellcheck="false"></textarea>
+          <div id="jsonValidationBar" class="box mono" style="margin-top: 8px; font-size: 12px; color: #6ee7b7;">有効なJSON</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="box" style="flex:1;">
+            <div class="row between" style="margin-bottom: 8px;">
+              <span style="font-size:12px; font-weight:600;">ステップ構成 / 再生進捗</span>
+              <span id="jsonStepStatus" class="mono muted">待機中</span>
+            </div>
+            <div id="jsonTimeline" class="mono" style="display:flex; flex-direction:column; gap:6px; max-height: 180px; overflow-y:auto;"></div>
+          </div>
+          <div class="box muted" style="line-height: 1.6;">
+            <div style="color:#e2e8f0; font-weight:600; margin-bottom:2px;">JSON 書式リファレンス</div>
+            <div><span class="mono" style="color:#7dd3fc;">steps[]</span>: lowFreq (10〜16000Hz), lowAmp (0〜1), highFreq, highAmp, durationMs (15〜10000)</div>
+            <div><span class="mono" style="color:#7dd3fc;">無音</span>: { "pauseMs": 100 } ／ <span class="mono" style="color:#7dd3fc;">繰り返し</span>: repeat (1〜50), gapMs (ms)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <!-- Manual HD Rumble -->
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="row between">
+          <div>
+            <h2>リアルタイム HD振動2 スライダー</h2>
+            <div class="muted">基準帯域（160 Hz / 320 Hz）を中心に2バンドの周波数・振幅を手動テスト</div>
+          </div>
+          <label class="row muted" style="gap:6px; cursor:pointer;">
+            <input id="audioPreviewToggle" type="checkbox" />
+            <span>Web Audio 音プレビュー</span>
+          </label>
+        </div>
+
+        <div class="box">
+          <div class="row between muted" style="margin-bottom: 6px;">
+            <span>合成振動波形プレビュー（低周波 + 高周波）</span>
+            <span id="combinedAmpLabel" class="mono" style="color:#7dd3fc;">合成振幅: 80% (上限98%)</span>
+          </div>
+          <canvas id="waveCanvas" style="width:100%; height:105px;"></canvas>
+        </div>
+
+        <div class="grid-half">
+          <div class="box">
+            <div class="row between" style="margin-bottom:8px;">
+              <span style="font-size:13px; font-weight:600; color:#7dd3fc;">低周波 (Low)</span>
+              <span id="lowCodeBadge" class="mono muted">code: 385</span>
+            </div>
+            <div class="row between muted"><span>周波数</span><span id="lowFreqVal" class="mono">160 Hz</span></div>
+            <input id="lowFreqSlider" type="range" min="15" max="600" value="160" />
+            <div class="row between muted" style="margin-top:8px;"><span>振幅</span><span id="lowAmpVal" class="mono">50%</span></div>
+            <input id="lowAmpSlider" type="range" min="0" max="100" value="50" />
+          </div>
+
+          <div class="box">
+            <div class="row between" style="margin-bottom:8px;">
+              <span style="font-size:13px; font-weight:600; color:#fda4af;">高周波 (High)</span>
+              <span id="highCodeBadge" class="mono muted">code: 481</span>
+            </div>
+            <div class="row between muted"><span>周波数</span><span id="highFreqVal" class="mono">320 Hz</span></div>
+            <input id="highFreqSlider" type="range" min="60" max="2000" value="320" />
+            <div class="row between muted" style="margin-top:8px;"><span>振幅</span><span id="highAmpVal" class="mono">30%</span></div>
+            <input id="highAmpSlider" type="range" min="0" max="100" value="30" />
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="rumbleHoldBtn" class="btn-amber">長押しで振動</button>
+          <button id="rumblePulseBtn" class="btn-sky">400ms パルス</button>
+          <button id="rumbleLoopBtn">連続振動 ON</button>
+          <button id="rumbleStopBtn">停止</button>
+          <button id="builtInVibBtn" class="btn-chip">内蔵接続バイブ (0x0A)</button>
+        </div>
+
+        <div class="box">
+          <div class="row between muted" style="margin-bottom:4px;">
+            <span>送信パケット (17 bytes)</span>
+            <span id="vibUuidLabel" class="mono">289326cb-...8241 (L)</span>
+          </div>
+          <div id="packetHex" class="mono" style="font-size:12px; color:#6ee7b7; word-break:break-all;">00 70 ...</div>
+        </div>
+      </section>
+
+      <!-- Right: LED, Buttons, IMU -->
+      <section style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card">
+          <div class="row between" style="margin-bottom:10px;">
+            <h2>LED & センサー設定</h2>
+            <span id="batteryBadge" class="badge mono">バッテリー: --</span>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <span class="muted">LED:</span>
+            <button data-led="1" class="led-btn btn-chip active">P1</button>
+            <button data-led="3" class="led-btn btn-chip">P2</button>
+            <button data-led="5" class="led-btn btn-chip">P3</button>
+            <button data-led="6" class="led-btn btn-chip">P4</button>
+            <button data-led="0" class="led-btn btn-chip">消灯</button>
+          </div>
+          <div class="row between muted" style="padding-top:8px; border-top:1px solid var(--border);">
+            <div class="row">
+              <label class="row" style="gap:4px;"><input id="featImu" type="checkbox" checked />IMU</label>
+              <label class="row" style="gap:4px;"><input id="featMouse" type="checkbox" checked />マウス</label>
+              <label class="row" style="gap:4px;"><input id="featMag" type="checkbox" />地磁気</label>
+            </div>
+            <button id="applyFeatBtn" class="btn-chip">適用 (0x0C)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>ボタン & スティック入力</h2>
+          <div class="row" style="margin: 10px 0;">
+            <canvas id="stickCanvas" width="104" height="104"></canvas>
+            <div class="mono muted" style="display:flex; flex-direction:column; gap:5px;">
+              <div>Stick X: <span id="stickXVal" style="color:#7dd3fc;">0.000</span></div>
+              <div>Stick Y: <span id="stickYVal" style="color:#7dd3fc;">0.000</span></div>
+              <div>Packet #: <span id="counterVal" style="color:#e2e8f0;">0</span></div>
+              <div>Mouse: <span id="mouseVal" style="color:#6ee7b7;">0, 0 (浮上)</span></div>
+            </div>
+          </div>
+          <div id="buttonGrid" class="row mono" style="gap:5px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="row between" style="margin-bottom:8px;">
+            <h2>6軸 IMU & 温度</h2>
+            <span id="tempVal" class="mono muted">温度: -- °C</span>
+          </div>
+          <div class="grid-half mono muted">
+            <div class="box">
+              <div style="color:#cbd5e1; font-weight:600; margin-bottom:4px;">加速度 (G)</div>
+              <div>X: <span id="axVal" style="color:#7dd3fc;">0.000</span></div>
+              <div>Y: <span id="ayVal" style="color:#7dd3fc;">0.000</span></div>
+              <div>Z: <span id="azVal" style="color:#7dd3fc;">1.000</span></div>
+            </div>
+            <div class="box">
+              <div style="color:#cbd5e1; font-weight:600; margin-bottom:4px;">ジャイロ (°/s)</div>
+              <div>X: <span id="gxVal" style="color:#fda4af;">0.00</span></div>
+              <div>Y: <span id="gyVal" style="color:#fda4af;">0.00</span></div>
+              <div>Z: <span id="gzVal" style="color:#fda4af;">0.00</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="row between muted">
+      <span>※ Chrome / Edge（HTTPS または localhost）で動作します。ペアリング永続化コマンド (0x15) は安全のため送信しません。</span>
+      <span>切断後30秒以内の連続再接続はコントローラー側のクールダウンを引き起こす場合があります。</span>
+    </footer>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
