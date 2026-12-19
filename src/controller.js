@@ -422,9 +422,9 @@ export class JoyCon2 extends EventTarget {
   _startRumbleLoopOnly(sample) {
     this._stopRumbleLoopOnly();
     const session = this._session;
-    const tick = () => {
-      // 遅い接続で古い振動を蓄積しない。
-      if (session !== this._session || session.pending || session.closing) return;
+    const tick = (first = false) => {
+      // 先頭は必ず順番待ちに入れ、遅い接続では繰り返し分だけを間引く。
+      if (session !== this._session || session.closing || (!first && session.pending)) return;
       this.sendRumblePacket(sample).catch(error => {
         if (this._rumbleTimer === timer) this._clearRumbleTimers();
         this._reportError('rumble', error, session);
@@ -432,7 +432,7 @@ export class JoyCon2 extends EventTarget {
     };
     const timer = setInterval(tick, this.rumbleTickMs);
     this._rumbleTimer = timer;
-    tick();
+    tick(true);
   }
 
   _stopRumbleLoopOnly() {

@@ -792,8 +792,8 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
   _startRumbleLoopOnly(sample) {
     this._stopRumbleLoopOnly();
     const session = this._session;
-    const tick = () => {
-      if (session !== this._session || session.pending || session.closing) return;
+    const tick = (first = false) => {
+      if (session !== this._session || session.closing || !first && session.pending) return;
       this.sendRumblePacket(sample).catch((error) => {
         if (this._rumbleTimer === timer) this._clearRumbleTimers();
         this._reportError("rumble", error, session);
@@ -801,7 +801,7 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     };
     const timer = setInterval(tick, this.rumbleTickMs);
     this._rumbleTimer = timer;
-    tick();
+    tick(true);
   }
   _stopRumbleLoopOnly() {
     if (this._rumbleTimer) {

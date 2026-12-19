@@ -179,3 +179,16 @@ test('短縮APIで振動を開始し、入力ミスを検出する', async t => 
   assert.ok(mock.writes.at(-2).slice(2).some(Boolean));
   assert.ok(mock.writes.at(-1).slice(2).every(byte => byte === 0));
 });
+
+test('LED送信中でも短い振動の先頭パケットは省略しない', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect({ ...options, rumbleTickMs: 100 });
+  const led = pad.setPlayerLed(1);
+  await pad.vibrate(10);
+  await led;
+  await pad.stopRumble();
+  const packets = mock.writes.filter(packet => packet.length === 17);
+  assert.equal(packets.length, 2);
+  assert.ok(packets[0].slice(2).some(Boolean));
+  assert.ok(packets[1].slice(2).every(byte => byte === 0));
+});
