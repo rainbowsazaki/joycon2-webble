@@ -35,3 +35,6 @@ await pair.right?.reconnect();
 await pair.disconnect();
 // @ts-expect-error 左右を明示する
 await pair.connect('auto');
+pad.calibrateStick({ centerX: 2000, rangeX: 1350 });
+console.log(pad.stick.direction, pad.stick.angle?.toFixed());
+pad.resetStickCalibration();

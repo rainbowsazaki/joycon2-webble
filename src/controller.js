@@ -1,7 +1,7 @@
 import { integer, validateFlags, validateInput } from './validation.js';
 import { JOYCON2_COMPANY_ID, JOYCON2_UUIDS, JOYCON2_PLAYER_LEDS, JOYCON2_FEATURE_FLAGS } from './constants.js';
 import { buildCommandPacket } from './command.js';
-import { parseInputReport05 } from './input.js';
+import { decodeReport, parseInputReport05 } from './input.js';
 import { buildHdRumble2Packet } from './rumble.js';
 import { parseRumbleJson, RUMBLE_PRESETS, RUMBLE_JSON_EXAMPLES } from './patterns.js';
 
@@ -26,6 +26,7 @@ export class JoyCon2 extends EventTarget {
     integer(rumbleTickMs, 'rumbleTickMs', 2147483647, 1);
     this.side = side;
     this.deadzone = deadzone;
+    this._calibration = undefined;
     this.rumbleTickMs = rumbleTickMs;
 
     this.device = null;
@@ -53,6 +54,26 @@ export class JoyCon2 extends EventTarget {
 
   get stick() {
     return this.lastState?.stick ?? neutral.stick;
+  }
+
+  calibrateStick(options) {
+    if (options === undefined) {
+      if (!this.lastState || this.lastState.rawLength < (this.side === 'L' ? 13 : 16)) {
+        throw new Error('スティック入力を受信してから補正してください。');
+      }
+      options = { centerX: this.stick.rawX, centerY: this.stick.rawY };
+    }
+    const { centerX = 2048, centerY = 2048, rangeX = 1400, rangeY = 1400 } = options;
+    integer(centerX, 'centerX', 4095);
+    integer(centerY, 'centerY', 4095);
+    integer(rangeX, 'rangeX', 4095, 1);
+    integer(rangeY, 'rangeY', 4095, 1);
+    this._calibration = { centerX, centerY, rangeX, rangeY };
+    return { ...this._calibration };
+  }
+
+  resetStickCalibration() {
+    this._calibration = undefined;
   }
 
   get battery() {
@@ -458,7 +479,7 @@ export class JoyCon2 extends EventTarget {
     const view = event.target.value;
     this.dispatchEvent(new CustomEvent('rawreport', { detail: view }));
 
-    const state = parseInputReport05(view, this.side, this.deadzone);
+    const state = decodeReport(view, this.side, this.deadzone, this._calibration);
     this.lastState = state;
 
     for (const [name, pressed] of Object.entries(state.buttons)) {

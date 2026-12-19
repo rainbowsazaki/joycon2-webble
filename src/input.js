@@ -1,14 +1,23 @@
 import { validateInput } from './validation.js';
 
+const directions = ['right', 'upRight', 'up', 'upLeft', 'left', 'downLeft', 'down', 'downRight'];
+
+function stick(rawX, rawY, x = 0, y = 0) {
+  const magnitude = Math.min(1, Math.hypot(x, y));
+  const angle = magnitude ? (Math.atan2(y, x) * 180 / Math.PI + 360) % 360 : null;
+  const direction = angle === null ? 'center' : directions[Math.round(angle / 45) % 8];
+  return { rawX, rawY, x, y, magnitude, angle, direction };
+}
+
 /**
  * Decode packed 12-bit stick X/Y from 3 bytes into normalized [-1, 1].
  * @param {DataView} view
  * @param {number} offset
  * @param {number} [deadzone=0.1]
  */
-function decodeStick(view, offset, deadzone = 0.1) {
+function decodeStick(view, offset, deadzone, calibration) {
   if (view.byteLength < offset + 3) {
-    return { rawX: 2048, rawY: 2048, x: 0, y: 0 };
+    return stick(2048, 2048);
   }
   const b0 = view.getUint8(offset);
   const b1 = view.getUint8(offset + 1);
@@ -16,23 +25,22 @@ function decodeStick(view, offset, deadzone = 0.1) {
   const rawX = b0 | ((b1 & 0x0f) << 8);
   const rawY = (b1 >> 4) | (b2 << 4);
 
-  let nx = (rawX - 2048) / 1400;
-  let ny = (rawY - 2048) / 1400;
+  const { centerX = 2048, centerY = 2048, rangeX = 1400, rangeY = 1400 } = calibration ?? {};
+  let nx = (rawX - centerX) / rangeX;
+  let ny = (rawY - centerY) / rangeY;
   nx = Math.max(-1, Math.min(1, nx));
   ny = Math.max(-1, Math.min(1, ny));
 
   const mag = Math.hypot(nx, ny);
   if (mag <= deadzone) {
-    return { rawX, rawY, x: 0, y: 0 };
+    return stick(rawX, rawY);
   }
   const scaled = (mag - deadzone) / (1 - deadzone);
   const clamped = Math.min(1, scaled);
-  return {
-    rawX,
-    rawY,
-    x: Number(((nx / mag) * clamped).toFixed(3)),
-    y: Number(((ny / mag) * clamped).toFixed(3)),
-  };
+  return stick(rawX, rawY,
+    Number(((nx / mag) * clamped).toFixed(3)),
+    Number(((ny / mag) * clamped).toFixed(3))
+  );
 }
 
 /**
@@ -42,6 +50,10 @@ function decodeStick(view, offset, deadzone = 0.1) {
  * @param {number} [deadzone=0.1]
  */
 export function parseInputReport05(view, side = 'L', deadzone = 0.1) {
+  return decodeReport(view, side, deadzone);
+}
+
+export function decodeReport(view, side, deadzone, calibration) {
   validateInput(side, deadzone);
   const len = view.byteLength;
   const counter = len >= 4 ? view.getUint32(0, true) : 0;
@@ -79,8 +91,8 @@ export function parseInputReport05(view, side = 'L', deadzone = 0.1) {
     gl: Boolean(b3 & 0x02),
   };
 
-  const leftStick = decodeStick(view, 0x0a, deadzone);
-  const rightStick = decodeStick(view, 0x0d, deadzone);
+  const leftStick = decodeStick(view, 0x0a, deadzone, side === 'L' ? calibration : null);
+  const rightStick = decodeStick(view, 0x0d, deadzone, side === 'R' ? calibration : null);
 
   const mouse =
     len >= 0x18

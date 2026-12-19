@@ -71,33 +71,44 @@ function buildCommandPacket(cmd, subcmd, data = []) {
 }
 
 // src/input.js
-function decodeStick(view, offset, deadzone = 0.1) {
+var directions = ["right", "upRight", "up", "upLeft", "left", "downLeft", "down", "downRight"];
+function stick(rawX, rawY, x = 0, y = 0) {
+  const magnitude = Math.min(1, Math.hypot(x, y));
+  const angle = magnitude ? (Math.atan2(y, x) * 180 / Math.PI + 360) % 360 : null;
+  const direction = angle === null ? "center" : directions[Math.round(angle / 45) % 8];
+  return { rawX, rawY, x, y, magnitude, angle, direction };
+}
+function decodeStick(view, offset, deadzone, calibration) {
   if (view.byteLength < offset + 3) {
-    return { rawX: 2048, rawY: 2048, x: 0, y: 0 };
+    return stick(2048, 2048);
   }
   const b0 = view.getUint8(offset);
   const b1 = view.getUint8(offset + 1);
   const b2 = view.getUint8(offset + 2);
   const rawX = b0 | (b1 & 15) << 8;
   const rawY = b1 >> 4 | b2 << 4;
-  let nx = (rawX - 2048) / 1400;
-  let ny = (rawY - 2048) / 1400;
+  const { centerX = 2048, centerY = 2048, rangeX = 1400, rangeY = 1400 } = calibration ?? {};
+  let nx = (rawX - centerX) / rangeX;
+  let ny = (rawY - centerY) / rangeY;
   nx = Math.max(-1, Math.min(1, nx));
   ny = Math.max(-1, Math.min(1, ny));
   const mag = Math.hypot(nx, ny);
   if (mag <= deadzone) {
-    return { rawX, rawY, x: 0, y: 0 };
+    return stick(rawX, rawY);
   }
   const scaled = (mag - deadzone) / (1 - deadzone);
   const clamped = Math.min(1, scaled);
-  return {
+  return stick(
     rawX,
     rawY,
-    x: Number((nx / mag * clamped).toFixed(3)),
-    y: Number((ny / mag * clamped).toFixed(3))
-  };
+    Number((nx / mag * clamped).toFixed(3)),
+    Number((ny / mag * clamped).toFixed(3))
+  );
 }
 function parseInputReport05(view, side = "L", deadzone = 0.1) {
+  return decodeReport(view, side, deadzone);
+}
+function decodeReport(view, side, deadzone, calibration) {
   validateInput(side, deadzone);
   const len = view.byteLength;
   const counter = len >= 4 ? view.getUint32(0, true) : 0;
@@ -132,8 +143,8 @@ function parseInputReport05(view, side = "L", deadzone = 0.1) {
     gr: Boolean(b3 & 1),
     gl: Boolean(b3 & 2)
   };
-  const leftStick = decodeStick(view, 10, deadzone);
-  const rightStick = decodeStick(view, 13, deadzone);
+  const leftStick = decodeStick(view, 10, deadzone, side === "L" ? calibration : null);
+  const rightStick = decodeStick(view, 13, deadzone, side === "R" ? calibration : null);
   const mouse = len >= 24 ? {
     x: view.getUint16(16, true),
     y: view.getUint16(18, true),
@@ -437,6 +448,7 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     integer(rumbleTickMs, "rumbleTickMs", 2147483647, 1);
     this.side = side;
     this.deadzone = deadzone;
+    this._calibration = void 0;
     this.rumbleTickMs = rumbleTickMs;
     this.device = null;
     this.server = null;
@@ -461,6 +473,24 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
   }
   get stick() {
     return this.lastState?.stick ?? neutral.stick;
+  }
+  calibrateStick(options) {
+    if (options === void 0) {
+      if (!this.lastState || this.lastState.rawLength < (this.side === "L" ? 13 : 16)) {
+        throw new Error("スティック入力を受信してから補正してください。");
+      }
+      options = { centerX: this.stick.rawX, centerY: this.stick.rawY };
+    }
+    const { centerX = 2048, centerY = 2048, rangeX = 1400, rangeY = 1400 } = options;
+    integer(centerX, "centerX", 4095);
+    integer(centerY, "centerY", 4095);
+    integer(rangeX, "rangeX", 4095, 1);
+    integer(rangeY, "rangeY", 4095, 1);
+    this._calibration = { centerX, centerY, rangeX, rangeY };
+    return { ...this._calibration };
+  }
+  resetStickCalibration() {
+    this._calibration = void 0;
   }
   get battery() {
     return this.lastState?.battery ?? neutral.battery;
@@ -823,7 +853,7 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
   _handleInput(event) {
     const view = event.target.value;
     this.dispatchEvent(new CustomEvent("rawreport", { detail: view }));
-    const state = parseInputReport05(view, this.side, this.deadzone);
+    const state = decodeReport(view, this.side, this.deadzone, this._calibration);
     this.lastState = state;
     for (const [name, pressed] of Object.entries(state.buttons)) {
       const prev = Boolean(this._prevButtons[name]);

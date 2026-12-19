@@ -12,10 +12,11 @@ function mockBluetooth(t) {
     if (mock.failInit) throw new Error('notification failed');
   };
   input.stopNotifications = async () => {};
-  mock.report = (buttons) => {
+  mock.report = (buttons, setup) => {
     input.value = new DataView(new ArrayBuffer(62));
     input.value.setUint8(4, buttons);
     input.value.setUint16(31, 3980, true);
+    setup?.(input.value);
     input.dispatchEvent(new Event('characteristicvaluechanged'));
   };
   const service = {
@@ -229,4 +230,28 @@ test('左右の入力と振動を独立して管理し、片側切断後も他�
     assert.equal(mock.device.gatt.connected, false);
     assert.ok(mock.writes.some(packet => packet.length === 17 && packet.slice(2).some(Boolean)));
   }
+});
+
+test('スティックの中心と可動幅を補正し、角度と8方向を判定する', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect({ ...options, deadzone: 0 });
+  const move = (x, y) => mock.report(0, view => {
+    new Uint8Array(view.buffer, 13, 3).set([x & 255, (x >> 8) | (y << 4), y >> 4]);
+  });
+  assert.throws(() => pad.calibrateStick());
+  assert.throws(() => pad.calibrateStick({ rangeX: 0 }));
+  move(2100, 2050);
+  const center = pad.calibrateStick();
+  move(2100, 2050);
+  assert.equal(pad.stick.angle, null);
+  assert.equal(pad.stick.direction, 'center');
+  pad.calibrateStick({ ...center, rangeX: 1000, rangeY: 1000 });
+  move(2600, 2550);
+  assert.equal(pad.stick.angle, 45);
+  assert.equal(pad.stick.direction, 'upRight');
+  assert.equal(pad.stick.x, 0.5);
+  pad.resetStickCalibration();
+  move(2048, 648);
+  assert.equal(pad.stick.angle, 270);
+  assert.equal(pad.stick.magnitude, 1);
 });

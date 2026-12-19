@@ -4,7 +4,15 @@ export type Button =
   | 'minus' | 'plus' | 'rStick' | 'lStick' | 'home' | 'capture' | 'c'
   | 'down' | 'up' | 'right' | 'left' | 'lSr' | 'lSl' | 'l' | 'zl' | 'gr' | 'gl';
 
-export interface Stick { x: number; y: number; rawX: number; rawY: number }
+export interface StickCalibration {
+  centerX: number; centerY: number; rangeX: number; rangeY: number;
+}
+export interface Stick {
+  x: number; y: number; rawX: number; rawY: number;
+  magnitude: number;
+  angle: number | null;
+  direction: 'center' | 'right' | 'upRight' | 'up' | 'upLeft' | 'left' | 'downLeft' | 'down' | 'downRight';
+}
 export interface Battery {
   voltageMv: number;
   charging: boolean;
@@ -105,6 +113,8 @@ export class JoyCon2 extends EventTarget {
   readonly device: (EventTarget & { readonly id: string; readonly name?: string }) | null;
   readonly lastState: InputState | null;
   readonly stick: Stick;
+  calibrateStick(options?: Partial<StickCalibration>): StickCalibration;
+  resetStickCalibration(): void;
   readonly battery: Battery;
   deadzone: number;
   rumbleTickMs: number;
