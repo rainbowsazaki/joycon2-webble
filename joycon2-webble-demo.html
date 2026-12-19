@@ -1,0 +1,975 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Joy-Con 2 Web Bluetooth Studio — HD振動2 JSONエディタ</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #090d16;
+      --card: rgba(17, 24, 39, 0.85);
+      --border: rgba(148, 163, 184, 0.2);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --sky: #38bdf8;
+      --rose: #fb7185;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+      background: radial-gradient(circle at top left, #121a2f 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 20px 16px 36px; display: flex; flex-direction: column; gap: 18px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .between { justify-content: space-between; }
+    .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+    .grid-half { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 860px) { .grid-2, .grid-half { grid-template-columns: 1fr; } }
+    h1 { margin: 6px 0 4px; font-size: 22px; }
+    h2 { margin: 0 0 6px; font-size: 16px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); background: #1e293b; color: #cbd5e1; }
+    .badge-sky { background: rgba(56, 189, 248, 0.15); border-color: rgba(56, 189, 248, 0.4); color: #7dd3fc; }
+    .badge-ok { background: rgba(52, 211, 153, 0.15); border-color: rgba(52, 211, 153, 0.4); color: #6ee7b7; }
+    .badge-warn { background: rgba(251, 191, 36, 0.15); border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
+    button {
+      border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px;
+      font-size: 13px; font-weight: 600; cursor: pointer; background: #1e293b; color: var(--text);
+    }
+    button:hover { filter: brightness(1.12); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-sky { background: var(--sky); color: #082f49; border-color: transparent; }
+    .btn-rose { background: var(--rose); color: #fff; border-color: transparent; }
+    .btn-emerald { background: var(--emerald); color: #022c22; border-color: transparent; }
+    .btn-amber { background: var(--amber); color: #1c1917; border-color: transparent; }
+    .btn-chip { padding: 6px 10px; font-size: 12px; font-weight: 500; }
+    .btn-chip.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; font-weight: 700; }
+    textarea {
+      width: 100%; min-height: 220px; border-radius: 12px; padding: 12px;
+      background: #020617; color: #e0f2fe; border: 1px solid #334155; font-size: 12.5px; line-height: 1.5; resize: vertical;
+    }
+    textarea:focus { outline: none; border-color: var(--sky); }
+    .box { background: rgba(2, 6, 23, 0.78); border: 1px solid #1e293b; border-radius: 12px; padding: 12px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #64748b; display: inline-block; }
+    .dot.green { background: var(--emerald); }
+    .dot.amber { background: var(--amber); }
+    .dot.red { background: var(--rose); }
+    .step-row { padding: 6px 10px; border-radius: 8px; background: #0f172a; border: 1px solid #1e293b; display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+    .step-row.playing { background: rgba(251, 191, 36, 0.18); border-color: rgba(251, 191, 36, 0.65); color: #fef08a; }
+    .pill { display: inline-block; padding: 3px 7px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #94a3b8; font-size: 11px; }
+    .pill.active { background: var(--sky); color: #082f49; border-color: #7dd3fc; font-weight: 700; }
+    input[type="range"] { width: 100%; accent-color: var(--sky); }
+    canvas { display: block; border-radius: 10px; background: #020617; border: 1px solid #1e293b; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="card row between">
+      <div>
+        <div class="row">
+          <span class="badge badge-sky">Web Bluetooth API</span>
+          <span id="supportBadge" class="badge">API確認中...</span>
+        </div>
+        <h1>Joy-Con 2 Web Bluetooth Studio</h1>
+        <div class="muted">HD振動2（JSONパターン再生＋2バンド手動制御）＋ボタン・スティック・6軸IMU・マウスセンサー・LED</div>
+      </div>
+      <div class="row">
+        <button id="connectLBtn" class="btn-sky">Joy-Con 2 (L) 接続</button>
+        <button id="connectRBtn" class="btn-rose">Joy-Con 2 (R) 接続</button>
+        <button id="simToggleBtn">シミュレーション: OFF</button>
+        <button id="disconnectBtn" disabled>切断</button>
+      </div>
+    </header>
+
+    <div class="card row between" style="padding: 12px 16px;">
+      <div class="row">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText" style="font-size: 13px; color: #cbd5e1;">未接続 — Joy-Con 2 のシンクロボタンを押して LED 点滅中に接続してください。</span>
+      </div>
+      <div class="row muted">
+        <label class="row" style="gap:6px; cursor:pointer;">
+          <input id="bluefyToggle" type="checkbox" />
+          <span>Bluefy互換フィルタ (iOS)</span>
+        </label>
+        <span id="rateReadout" class="mono">0 Hz</span>
+      </div>
+    </div>
+
+    <!-- JSON Pattern Studio -->
+    <section class="card" style="border-color: rgba(56, 189, 248, 0.35);">
+      <div class="row between" style="margin-bottom: 12px;">
+        <div>
+          <h2>JSON 振動パターン エディタ & 再生 <span class="badge badge-sky">playRumbleJson()</span></h2>
+          <div class="muted">サンプルを選んでそのまま再生したり、周波数・振幅・時間・repeat を JSON で編集して即テストできます</div>
+        </div>
+        <div class="row">
+          <button id="jsonPlayBtn" class="btn-emerald">JSON パターン再生</button>
+          <button id="jsonStopBtn">停止</button>
+          <button id="jsonFormatBtn" class="btn-chip">整形</button>
+          <button id="jsonCopyBtn" class="btn-chip">JSONコピー</button>
+        </div>
+      </div>
+
+      <div class="muted" style="margin-bottom: 6px; font-weight: 600;">振動パターンの例（クリックで読み込み）</div>
+      <div id="jsonExampleBar" class="row" style="margin-bottom: 12px;"></div>
+
+      <div class="grid-2">
+        <div>
+          <textarea id="jsonEditor" class="mono" spellcheck="false"></textarea>
+          <div id="jsonValidationBar" class="box mono" style="margin-top: 8px; font-size: 12px; color: #6ee7b7;">有効なJSON</div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div class="box" style="flex:1;">
+            <div class="row between" style="margin-bottom: 8px;">
+              <span style="font-size:12px; font-weight:600;">ステップ構成 / 再生進捗</span>
+              <span id="jsonStepStatus" class="mono muted">待機中</span>
+            </div>
+            <div id="jsonTimeline" class="mono" style="display:flex; flex-direction:column; gap:6px; max-height: 180px; overflow-y:auto;"></div>
+          </div>
+          <div class="box muted" style="line-height: 1.6;">
+            <div style="color:#e2e8f0; font-weight:600; margin-bottom:2px;">JSON 書式リファレンス</div>
+            <div><span class="mono" style="color:#7dd3fc;">steps[]</span>: lowFreq (10〜16000Hz), lowAmp (0〜1), highFreq, highAmp, durationMs (15〜10000)</div>
+            <div><span class="mono" style="color:#7dd3fc;">無音</span>: { "pauseMs": 100 } ／ <span class="mono" style="color:#7dd3fc;">繰り返し</span>: repeat (1〜50), gapMs (ms)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <!-- Manual HD Rumble -->
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="row between">
+          <div>
+            <h2>リアルタイム HD振動2 スライダー</h2>
+            <div class="muted">基準帯域（160 Hz / 320 Hz）を中心に2バンドの周波数・振幅を手動テスト</div>
+          </div>
+          <label class="row muted" style="gap:6px; cursor:pointer;">
+            <input id="audioPreviewToggle" type="checkbox" />
+            <span>Web Audio 音プレビュー</span>
+          </label>
+        </div>
+
+        <div class="box">
+          <div class="row between muted" style="margin-bottom: 6px;">
+            <span>合成振動波形プレビュー（低周波 + 高周波）</span>
+            <span id="combinedAmpLabel" class="mono" style="color:#7dd3fc;">合成振幅: 80% (上限98%)</span>
+          </div>
+          <canvas id="waveCanvas" style="width:100%; height:105px;"></canvas>
+        </div>
+
+        <div class="grid-half">
+          <div class="box">
+            <div class="row between" style="margin-bottom:8px;">
+              <span style="font-size:13px; font-weight:600; color:#7dd3fc;">低周波 (Low)</span>
+              <span id="lowCodeBadge" class="mono muted">code: 385</span>
+            </div>
+            <div class="row between muted"><span>周波数</span><span id="lowFreqVal" class="mono">160 Hz</span></div>
+            <input id="lowFreqSlider" type="range" min="15" max="600" value="160" />
+            <div class="row between muted" style="margin-top:8px;"><span>振幅</span><span id="lowAmpVal" class="mono">50%</span></div>
+            <input id="lowAmpSlider" type="range" min="0" max="100" value="50" />
+          </div>
+
+          <div class="box">
+            <div class="row between" style="margin-bottom:8px;">
+              <span style="font-size:13px; font-weight:600; color:#fda4af;">高周波 (High)</span>
+              <span id="highCodeBadge" class="mono muted">code: 481</span>
+            </div>
+            <div class="row between muted"><span>周波数</span><span id="highFreqVal" class="mono">320 Hz</span></div>
+            <input id="highFreqSlider" type="range" min="60" max="2000" value="320" />
+            <div class="row between muted" style="margin-top:8px;"><span>振幅</span><span id="highAmpVal" class="mono">30%</span></div>
+            <input id="highAmpSlider" type="range" min="0" max="100" value="30" />
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="rumbleHoldBtn" class="btn-amber">長押しで振動</button>
+          <button id="rumblePulseBtn" class="btn-sky">400ms パルス</button>
+          <button id="rumbleLoopBtn">連続振動 ON</button>
+          <button id="rumbleStopBtn">停止</button>
+          <button id="builtInVibBtn" class="btn-chip">内蔵接続バイブ (0x0A)</button>
+        </div>
+
+        <div class="box">
+          <div class="row between muted" style="margin-bottom:4px;">
+            <span>送信パケット (17 bytes)</span>
+            <span id="vibUuidLabel" class="mono">289326cb-...8241 (L)</span>
+          </div>
+          <div id="packetHex" class="mono" style="font-size:12px; color:#6ee7b7; word-break:break-all;">00 70 ...</div>
+        </div>
+      </section>
+
+      <!-- Right: LED, Buttons, IMU -->
+      <section style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card">
+          <div class="row between" style="margin-bottom:10px;">
+            <h2>LED & センサー設定</h2>
+            <span id="batteryBadge" class="badge mono">バッテリー: --</span>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <span class="muted">LED:</span>
+            <button data-led="1" class="led-btn btn-chip active">P1</button>
+            <button data-led="3" class="led-btn btn-chip">P2</button>
+            <button data-led="5" class="led-btn btn-chip">P3</button>
+            <button data-led="6" class="led-btn btn-chip">P4</button>
+            <button data-led="0" class="led-btn btn-chip">消灯</button>
+          </div>
+          <div class="row between muted" style="padding-top:8px; border-top:1px solid var(--border);">
+            <div class="row">
+              <label class="row" style="gap:4px;"><input id="featImu" type="checkbox" checked />IMU</label>
+              <label class="row" style="gap:4px;"><input id="featMouse" type="checkbox" checked />マウス</label>
+              <label class="row" style="gap:4px;"><input id="featMag" type="checkbox" />地磁気</label>
+            </div>
+            <button id="applyFeatBtn" class="btn-chip">適用 (0x0C)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>ボタン & スティック入力</h2>
+          <div class="row" style="margin: 10px 0;">
+            <canvas id="stickCanvas" width="104" height="104"></canvas>
+            <div class="mono muted" style="display:flex; flex-direction:column; gap:5px;">
+              <div>Stick X: <span id="stickXVal" style="color:#7dd3fc;">0.000</span></div>
+              <div>Stick Y: <span id="stickYVal" style="color:#7dd3fc;">0.000</span></div>
+              <div>Packet #: <span id="counterVal" style="color:#e2e8f0;">0</span></div>
+              <div>Mouse: <span id="mouseVal" style="color:#6ee7b7;">0, 0 (浮上)</span></div>
+            </div>
+          </div>
+          <div id="buttonGrid" class="row mono" style="gap:5px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="row between" style="margin-bottom:8px;">
+            <h2>6軸 IMU & 温度</h2>
+            <span id="tempVal" class="mono muted">温度: -- °C</span>
+          </div>
+          <div class="grid-half mono muted">
+            <div class="box">
+              <div style="color:#cbd5e1; font-weight:600; margin-bottom:4px;">加速度 (G)</div>
+              <div>X: <span id="axVal" style="color:#7dd3fc;">0.000</span></div>
+              <div>Y: <span id="ayVal" style="color:#7dd3fc;">0.000</span></div>
+              <div>Z: <span id="azVal" style="color:#7dd3fc;">1.000</span></div>
+            </div>
+            <div class="box">
+              <div style="color:#cbd5e1; font-weight:600; margin-bottom:4px;">ジャイロ (°/s)</div>
+              <div>X: <span id="gxVal" style="color:#fda4af;">0.00</span></div>
+              <div>Y: <span id="gyVal" style="color:#fda4af;">0.00</span></div>
+              <div>Z: <span id="gzVal" style="color:#fda4af;">0.00</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="row between muted">
+      <span>※ Chrome / Edge（HTTPS または localhost）で動作します。ペアリング永続化コマンド (0x15) は安全のため送信しません。</span>
+      <span>切断後30秒以内の連続再接続はコントローラー側のクールダウンを引き起こす場合があります。</span>
+    </footer>
+  </div>
+
+  <script>
+    const JOYCON2_COMPANY_ID = 0x0553;
+    const JOYCON2_UUIDS = {
+      PRIMARY_SERVICE: 'ab7de9be-89fe-49ad-828f-118f09df7fd0',
+      COMMON_INPUT: 'ab7de9be-89fe-49ad-828f-118f09df7fd2',
+      VIBRATION_L: '289326cb-a471-485d-a8f4-240c14f18241',
+      VIBRATION_R: 'fa19b0fb-cd1f-46a7-84a1-bbb09e00c149',
+      COMMAND: '649d4ac9-8eb7-4e6c-af44-1ea54fe5f005',
+    };
+
+    const RUMBLE_JSON_EXAMPLES = {
+      uiClick: {
+        name: 'UI クリック感（軽快）',
+        repeat: 1,
+        gapMs: 0,
+        steps: [{ lowFreq: 160, lowAmp: 0.15, highFreq: 380, highAmp: 0.45, durationMs: 25 }],
+      },
+      hardTap: {
+        name: '硬い衝突（コツッ）',
+        repeat: 1,
+        gapMs: 0,
+        steps: [{ lowFreq: 140, lowAmp: 0.35, highFreq: 450, highAmp: 0.55, durationMs: 35 }],
+      },
+      heavyImpact: {
+        name: '重い着地・爆発（3段階減衰）',
+        repeat: 1,
+        gapMs: 0,
+        steps: [
+          { lowFreq: 55, lowAmp: 0.80, highFreq: 160, highAmp: 0.18, durationMs: 80 },
+          { lowFreq: 75, lowAmp: 0.45, highFreq: 210, highAmp: 0.15, durationMs: 100 },
+          { lowFreq: 100, lowAmp: 0.15, highFreq: 250, highAmp: 0.05, durationMs: 90 },
+        ],
+      },
+      heartbeat: {
+        name: '鼓動・ドキドキ（2回リピート）',
+        repeat: 2,
+        gapMs: 360,
+        steps: [
+          { lowFreq: 55, lowAmp: 0.68, highFreq: 120, highAmp: 0.12, durationMs: 85 },
+          { pauseMs: 110 },
+          { lowFreq: 70, lowAmp: 0.48, highFreq: 150, highAmp: 0.08, durationMs: 70 },
+        ],
+      },
+      errorBuzz: {
+        name: 'エラー・拒否（ブブッ）',
+        repeat: 1,
+        gapMs: 0,
+        steps: [
+          { lowFreq: 110, lowAmp: 0.45, highFreq: 220, highAmp: 0.25, durationMs: 60 },
+          { pauseMs: 60 },
+          { lowFreq: 110, lowAmp: 0.45, highFreq: 220, highAmp: 0.25, durationMs: 65 },
+        ],
+      },
+      dialScroll: {
+        name: 'ダイヤル回転（5目盛り）',
+        repeat: 5,
+        gapMs: 55,
+        steps: [{ lowFreq: 160, lowAmp: 0.12, highFreq: 340, highAmp: 0.32, durationMs: 20 }],
+      },
+      coinChime: {
+        name: 'アイテム取得（音階上昇）',
+        repeat: 1,
+        gapMs: 0,
+        steps: [
+          { lowFreq: 220, lowAmp: 0.18, highFreq: 440, highAmp: 0.35, durationMs: 55 },
+          { lowFreq: 294, lowAmp: 0.18, highFreq: 587, highAmp: 0.38, durationMs: 55 },
+          { lowFreq: 440, lowAmp: 0.15, highFreq: 880, highAmp: 0.42, durationMs: 95 },
+        ],
+      },
+    };
+
+    function parseRumbleJson(input) {
+      let raw = input;
+      if (typeof input === 'string') {
+        try { raw = JSON.parse(input); } catch (err) { throw new Error('JSON構文エラー: ' + err.message); }
+      }
+      let name = 'Custom Pattern', repeat = 1, gapMs = 0, rawSteps;
+      if (Array.isArray(raw)) {
+        rawSteps = raw;
+      } else if (raw && typeof raw === 'object') {
+        if (typeof raw.name === 'string' && raw.name.trim()) name = raw.name.trim();
+        if (raw.repeat !== undefined) {
+          if (!Number.isInteger(raw.repeat) || raw.repeat < 1 || raw.repeat > 50) throw new Error('repeat は 1〜50 の整数で指定してください。');
+          repeat = raw.repeat;
+        }
+        if (raw.gapMs !== undefined) {
+          if (typeof raw.gapMs !== 'number' || !Number.isFinite(raw.gapMs) || raw.gapMs < 0 || raw.gapMs > 10000) throw new Error('gapMs は 0〜10000 の数値で指定してください。');
+          gapMs = raw.gapMs;
+        }
+        rawSteps = raw.steps;
+      }
+      if (!Array.isArray(rawSteps) || rawSteps.length === 0) throw new Error('steps は 1 件以上の配列である必要があります。');
+
+      const steps = rawSteps.map((step, idx) => {
+        if (!step || typeof step !== 'object') throw new Error('steps[' + idx + '] はオブジェクトである必要があります。');
+        if (step.pauseMs !== undefined) {
+          const dur = Number(step.pauseMs);
+          if (!Number.isFinite(dur) || dur < 10 || dur > 10000) throw new Error('steps[' + idx + '].pauseMs は 10〜10000 (ms) で指定してください。');
+          return { lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0, durationMs: Math.round(dur), isPause: true };
+        }
+        const lowFreq = step.lowFreq !== undefined ? Number(step.lowFreq) : 160;
+        const lowAmp = step.lowAmp !== undefined ? Number(step.lowAmp) : 0;
+        const highFreq = step.highFreq !== undefined ? Number(step.highFreq) : 320;
+        const highAmp = step.highAmp !== undefined ? Number(step.highAmp) : 0;
+        const durationMs = step.durationMs !== undefined ? Number(step.durationMs) : 50;
+
+        if (!Number.isFinite(lowFreq) || lowFreq < 0 || lowFreq > 16000) throw new Error('steps[' + idx + '].lowFreq が範囲外です (0〜16000)');
+        if (!Number.isFinite(highFreq) || highFreq < 0 || highFreq > 16000) throw new Error('steps[' + idx + '].highFreq が範囲外です (0〜16000)');
+        if (!Number.isFinite(lowAmp) || lowAmp < 0 || lowAmp > 1) throw new Error('steps[' + idx + '].lowAmp が範囲外です (0〜1)');
+        if (!Number.isFinite(highAmp) || highAmp < 0 || highAmp > 1) throw new Error('steps[' + idx + '].highAmp が範囲外です (0〜1)');
+        if (!Number.isFinite(durationMs) || durationMs < 15 || durationMs > 10000) throw new Error('steps[' + idx + '].durationMs が範囲外です (15〜10000)');
+        return { lowFreq, lowAmp, highFreq, highAmp, durationMs: Math.round(durationMs), isPause: lowAmp <= 0 && highAmp <= 0 };
+      });
+      const singleDuration = steps.reduce((a, s) => a + s.durationMs, 0);
+      const totalDurationMs = singleDuration * repeat + (repeat > 1 ? gapMs * (repeat - 1) : 0);
+      return { name, repeat, gapMs, steps, totalDurationMs };
+    }
+
+    function hzToRumbleCode(hz) {
+      if (!Number.isFinite(hz) || hz <= 0) return 0;
+      const clampedHz = Math.max(9.9, Math.min(16000, hz));
+      const raw = 1 + 96 * Math.log2(clampedHz / 10);
+      const floorCode = Math.max(0, Math.min(1023, Math.floor(raw)));
+      const nextCode = Math.min(1023, floorCode + 1);
+      const floorHz = 10 * Math.pow(2, (floorCode - 1) / 96);
+      const nextHz = 10 * Math.pow(2, (nextCode - 1) / 96);
+      return Math.abs(clampedHz - nextHz) < Math.abs(clampedHz - floorHz) ? nextCode : floorCode;
+    }
+
+    function ampToRumbleCode(amp) {
+      if (!Number.isFinite(amp) || amp <= 0) return 0;
+      return Math.min(1023, Math.round(Math.max(0, Math.min(1, amp)) * 1023));
+    }
+
+    function encodeHdRumble2Sample(sample) {
+      const s = sample || {};
+      let lAmp = Math.max(0, Math.min(1, Number(s.lowAmp) || 0));
+      let hAmp = Math.max(0, Math.min(1, Number(s.highAmp) || 0));
+      const sum = lAmp + hAmp;
+      if (sum > 0.98) { const scale = 0.98 / sum; lAmp *= scale; hAmp *= scale; }
+      const lf = lAmp > 0 ? hzToRumbleCode(s.lowFreq !== undefined ? s.lowFreq : 160) & 0x3ff : 0;
+      const la = ampToRumbleCode(lAmp) & 0x3ff;
+      const hf = hAmp > 0 ? hzToRumbleCode(s.highFreq !== undefined ? s.highFreq : 320) & 0x3ff : 0;
+      const ha = ampToRumbleCode(hAmp) & 0x3ff;
+      const out = new Uint8Array(5);
+      out[0] = lf & 0xff;
+      out[1] = ((lf >> 8) & 0x03) | ((la & 0x3f) << 2);
+      out[2] = ((la >> 6) & 0x0f) | ((hf & 0x0f) << 4);
+      out[3] = ((hf >> 4) & 0x3f) | ((ha & 0x03) << 6);
+      out[4] = (ha >> 2) & 0xff;
+      return out;
+    }
+
+    function buildHdRumble2Packet(samples, seq) {
+      const list = Array.isArray(samples) ? samples.slice(0, 3) : [samples];
+      const count = Math.max(1, Math.min(3, list.length));
+      const packet = new Uint8Array(17);
+      packet[0] = 0x00;
+      packet[1] = 0x40 | (count << 4) | ((seq || 0) & 0x0f);
+      for (let i = 0; i < count; i++) packet.set(encodeHdRumble2Sample(list[i]), 2 + i * 5);
+      return packet;
+    }
+
+    function buildCommandPacket(cmd, subcmd, data) {
+      if (cmd === 0x15) throw new Error('0x15 blocked');
+      const payload = new Uint8Array(data || []);
+      const packet = new Uint8Array(8 + payload.length);
+      packet[0] = cmd & 0xff; packet[1] = 0x91; packet[2] = 0x01;
+      packet[3] = subcmd & 0xff; packet[5] = payload.length & 0xff;
+      packet.set(payload, 8);
+      return packet;
+    }
+
+    function decodeStick(view, offset, deadzone) {
+      const dz = deadzone !== undefined ? deadzone : 0.1;
+      if (view.byteLength < offset + 3) return { x: 0, y: 0 };
+      const b0 = view.getUint8(offset), b1 = view.getUint8(offset + 1), b2 = view.getUint8(offset + 2);
+      const rawX = b0 | ((b1 & 0x0f) << 8), rawY = (b1 >> 4) | (b2 << 4);
+      let nx = Math.max(-1, Math.min(1, (rawX - 2048) / 1400));
+      let ny = Math.max(-1, Math.min(1, (rawY - 2048) / 1400));
+      const mag = Math.hypot(nx, ny);
+      if (mag < dz) return { x: 0, y: 0 };
+      const scaled = Math.min(1, (mag - dz) / (1 - dz));
+      return { x: (nx / mag) * scaled, y: (ny / mag) * scaled };
+    }
+
+    function parseInputReport05(view, side) {
+      const len = view.byteLength;
+      const counter = len >= 4 ? view.getUint32(0, true) : 0;
+      const b0 = len > 4 ? view.getUint8(4) : 0, b1 = len > 5 ? view.getUint8(5) : 0;
+      const b2 = len > 6 ? view.getUint8(6) : 0, b3 = len > 7 ? view.getUint8(7) : 0;
+      const buttons = {
+        Y: Boolean(b0 & 0x01), X: Boolean(b0 & 0x02), B: Boolean(b0 & 0x04), A: Boolean(b0 & 0x08),
+        R_SR: Boolean(b0 & 0x10), R_SL: Boolean(b0 & 0x20), R: Boolean(b0 & 0x40), ZR: Boolean(b0 & 0x80),
+        Minus: Boolean(b1 & 0x01), Plus: Boolean(b1 & 0x02), RStick: Boolean(b1 & 0x04), LStick: Boolean(b1 & 0x08),
+        Home: Boolean(b1 & 0x10), Capture: Boolean(b1 & 0x20), C: Boolean(b1 & 0x40),
+        Down: Boolean(b2 & 0x01), Up: Boolean(b2 & 0x02), Right: Boolean(b2 & 0x04), Left: Boolean(b2 & 0x08),
+        L_SR: Boolean(b2 & 0x10), L_SL: Boolean(b2 & 0x20), L: Boolean(b2 & 0x40), ZL: Boolean(b2 & 0x80),
+        GR: Boolean(b3 & 0x01), GL: Boolean(b3 & 0x02),
+      };
+      const stick = side === 'R' ? decodeStick(view, 0x0d) : decodeStick(view, 0x0a);
+      const mouse = len >= 0x18 ? {
+        x: view.getUint16(0x10, true), y: view.getUint16(0x12, true),
+        onSurface: view.getUint16(0x16, true) < 1000 && view.getUint16(0x16, true) > 0,
+      } : { x: 0, y: 0, onSurface: false };
+      const voltageMv = len >= 0x21 ? view.getUint16(0x1f, true) : 0;
+      const charging = len >= 0x22 ? Boolean(view.getUint8(0x21) & 0x01) : false;
+      const imu = len >= 0x3c ? {
+        temperatureC: 25 + view.getInt16(0x2e, true) / 127,
+        accel: { x: view.getInt16(0x30, true) / 4096, y: view.getInt16(0x32, true) / 4096, z: view.getInt16(0x34, true) / 4096 },
+        gyro: { x: view.getInt16(0x36, true) * 0.0607, y: view.getInt16(0x38, true) * 0.0607, z: view.getInt16(0x3a, true) * 0.0607 },
+      } : { temperatureC: null, accel: { x: 0, y: 0, z: 1 }, gyro: { x: 0, y: 0, z: 0 } };
+      return { counter, buttons, stick, mouse, voltageMv, charging, imu };
+    }
+
+    const state = {
+      connected: false, simMode: false, side: 'L', device: null, service: null,
+      inputChar: null, commandChar: null, vibrationChar: null, seq: 0,
+      rumbleActive: false, rumbleLooping: false, activeSample: null,
+      rumbleTimer: null, rumbleStopTimeout: null, patternToken: null,
+      keepaliveTimer: null, simTimer: null, ledMask: 0x01,
+      packetCount: 0, lastRateTs: performance.now(),
+      audioCtx: null, oscLow: null, oscHigh: null, gainLow: null, gainHigh: null,
+      wavePhase: 0, activeExampleKey: 'heavyImpact', playingStepIdx: -1,
+    };
+
+    const BUTTON_NAMES = [
+      'Up', 'Down', 'Left', 'Right', 'L', 'ZL', 'L_SL', 'L_SR', 'Minus', 'Capture', 'LStick', 'GL',
+      'A', 'B', 'X', 'Y', 'R', 'ZR', 'R_SL', 'R_SR', 'Plus', 'Home', 'C', 'RStick', 'GR'
+    ];
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      supportBadge: $('supportBadge'), connectLBtn: $('connectLBtn'), connectRBtn: $('connectRBtn'),
+      simToggleBtn: $('simToggleBtn'), disconnectBtn: $('disconnectBtn'), statusDot: $('statusDot'),
+      statusText: $('statusText'), bluefyToggle: $('bluefyToggle'), rateReadout: $('rateReadout'),
+      jsonPlayBtn: $('jsonPlayBtn'), jsonStopBtn: $('jsonStopBtn'), jsonFormatBtn: $('jsonFormatBtn'),
+      jsonCopyBtn: $('jsonCopyBtn'), jsonExampleBar: $('jsonExampleBar'), jsonEditor: $('jsonEditor'),
+      jsonValidationBar: $('jsonValidationBar'), jsonStepStatus: $('jsonStepStatus'), jsonTimeline: $('jsonTimeline'),
+      audioPreviewToggle: $('audioPreviewToggle'), waveCanvas: $('waveCanvas'), combinedAmpLabel: $('combinedAmpLabel'),
+      lowFreqSlider: $('lowFreqSlider'), lowAmpSlider: $('lowAmpSlider'), highFreqSlider: $('highFreqSlider'),
+      highAmpSlider: $('highAmpSlider'), lowFreqVal: $('lowFreqVal'), lowAmpVal: $('lowAmpVal'),
+      highFreqVal: $('highFreqVal'), highAmpVal: $('highAmpVal'), lowCodeBadge: $('lowCodeBadge'),
+      highCodeBadge: $('highCodeBadge'), rumbleHoldBtn: $('rumbleHoldBtn'), rumblePulseBtn: $('rumblePulseBtn'),
+      rumbleLoopBtn: $('rumbleLoopBtn'), rumbleStopBtn: $('rumbleStopBtn'), builtInVibBtn: $('builtInVibBtn'),
+      packetHex: $('packetHex'), vibUuidLabel: $('vibUuidLabel'), batteryBadge: $('batteryBadge'),
+      featImu: $('featImu'), featMouse: $('featMouse'), featMag: $('featMag'), applyFeatBtn: $('applyFeatBtn'),
+      stickCanvas: $('stickCanvas'), stickXVal: $('stickXVal'), stickYVal: $('stickYVal'),
+      counterVal: $('counterVal'), mouseVal: $('mouseVal'), buttonGrid: $('buttonGrid'), tempVal: $('tempVal'),
+      axVal: $('axVal'), ayVal: $('ayVal'), azVal: $('azVal'), gxVal: $('gxVal'), gyVal: $('gyVal'), gzVal: $('gzVal'),
+    };
+
+    const buttonEls = {};
+    BUTTON_NAMES.forEach((name) => {
+      const span = document.createElement('span');
+      span.className = 'pill';
+      span.textContent = name;
+      els.buttonGrid.appendChild(span);
+      buttonEls[name] = span;
+    });
+
+    function renderExampleButtons() {
+      els.jsonExampleBar.replaceChildren();
+      for (const [key, pattern] of Object.entries(RUMBLE_JSON_EXAMPLES)) {
+        const btn = document.createElement('button');
+        btn.className = state.activeExampleKey === key ? 'btn-chip active' : 'btn-chip';
+        btn.textContent = pattern.name;
+        btn.addEventListener('click', () => loadJsonExample(key));
+        els.jsonExampleBar.appendChild(btn);
+      }
+    }
+
+    function loadJsonExample(key) {
+      const pattern = RUMBLE_JSON_EXAMPLES[key];
+      if (!pattern) return;
+      state.activeExampleKey = key;
+      els.jsonEditor.value = JSON.stringify(pattern, null, 2);
+      renderExampleButtons();
+      validateAndRenderJsonTimeline(-1);
+    }
+
+    function validateAndRenderJsonTimeline(activeIdx) {
+      try {
+        const parsed = parseRumbleJson(els.jsonEditor.value);
+        els.jsonValidationBar.textContent = '有効なJSON — 「' + parsed.name + '」 / ' + parsed.steps.length + 'ステップ × ' + parsed.repeat + '回（合計 ' + parsed.totalDurationMs + ' ms）';
+        els.jsonValidationBar.style.color = '#6ee7b7';
+        els.jsonTimeline.replaceChildren();
+        parsed.steps.forEach((s, idx) => {
+          const row = document.createElement('div');
+          row.className = idx === activeIdx ? 'step-row playing' : 'step-row';
+          const left = document.createElement('span');
+          left.textContent = s.isPause
+            ? '#' + (idx + 1) + ' 無音 (pause)'
+            : '#' + (idx + 1) + ' L:' + Math.round(s.lowFreq) + 'Hz(' + Math.round(s.lowAmp * 100) + '%) / H:' + Math.round(s.highFreq) + 'Hz(' + Math.round(s.highAmp * 100) + '%)';
+          const right = document.createElement('span');
+          right.textContent = s.durationMs + 'ms';
+          row.appendChild(left);
+          row.appendChild(right);
+          els.jsonTimeline.appendChild(row);
+        });
+        return parsed;
+      } catch (err) {
+        els.jsonValidationBar.textContent = err.message;
+        els.jsonValidationBar.style.color = '#fda4af';
+        const errDiv = document.createElement('div');
+        errDiv.style.color = '#fda4af';
+        errDiv.textContent = 'JSONを修正するとステップ構成が表示されます';
+        els.jsonTimeline.replaceChildren(errDiv);
+        return null;
+      }
+    }
+
+    if (navigator.bluetooth) {
+      els.supportBadge.textContent = 'Web Bluetooth 利用可能';
+      els.supportBadge.className = 'badge badge-ok';
+    } else {
+      els.supportBadge.textContent = 'Web Bluetooth 非対応（シミュレーション可）';
+      els.supportBadge.className = 'badge badge-warn';
+    }
+
+    function setStatus(text, color) {
+      els.statusText.textContent = text;
+      els.statusDot.className = 'dot ' + (color || '');
+    }
+
+    function getSliderSample() {
+      return {
+        lowFreq: Number(els.lowFreqSlider.value),
+        lowAmp: Number(els.lowAmpSlider.value) / 100,
+        highFreq: Number(els.highFreqSlider.value),
+        highAmp: Number(els.highAmpSlider.value) / 100,
+      };
+    }
+
+    function formatHex(bytes) {
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
+    }
+
+    function updateRumbleInspector(sampleOverride) {
+      const s = sampleOverride || getSliderSample();
+      els.lowFreqVal.textContent = Math.round(s.lowFreq) + ' Hz';
+      els.lowAmpVal.textContent = Math.round(s.lowAmp * 100) + '%';
+      els.highFreqVal.textContent = Math.round(s.highFreq) + ' Hz';
+      els.highAmpVal.textContent = Math.round(s.highAmp * 100) + '%';
+      els.lowCodeBadge.textContent = 'code: ' + hzToRumbleCode(s.lowFreq);
+      els.highCodeBadge.textContent = 'code: ' + hzToRumbleCode(s.highFreq);
+      const sumPct = Math.round((s.lowAmp + s.highAmp) * 100);
+      els.combinedAmpLabel.textContent = sumPct > 98 ? '合成振幅: ' + sumPct + '% → 98%に自動正規化' : '合成振幅: ' + sumPct + '% (上限98%)';
+      els.packetHex.textContent = formatHex(buildHdRumble2Packet([s, s, s], state.seq));
+      els.vibUuidLabel.textContent = state.side === 'R' ? 'fa19b0fb-...c149 (Joy-Con 2 R)' : '289326cb-...8241 (Joy-Con 2 L)';
+    }
+
+    function updateAudioPreview(active, sample) {
+      if (!els.audioPreviewToggle.checked || !active) {
+        if (state.gainLow) state.gainLow.gain.setTargetAtTime(0, state.audioCtx.currentTime, 0.015);
+        if (state.gainHigh) state.gainHigh.gain.setTargetAtTime(0, state.audioCtx.currentTime, 0.015);
+        return;
+      }
+      if (!state.audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        state.audioCtx = new Ctx();
+        state.oscLow = state.audioCtx.createOscillator();
+        state.oscHigh = state.audioCtx.createOscillator();
+        state.gainLow = state.audioCtx.createGain();
+        state.gainHigh = state.audioCtx.createGain();
+        state.oscLow.type = 'sine'; state.oscHigh.type = 'sine';
+        state.gainLow.gain.value = 0; state.gainHigh.gain.value = 0;
+        state.oscLow.connect(state.gainLow).connect(state.audioCtx.destination);
+        state.oscHigh.connect(state.gainHigh).connect(state.audioCtx.destination);
+        state.oscLow.start(); state.oscHigh.start();
+      }
+      if (state.audioCtx.state === 'suspended') state.audioCtx.resume().catch(() => {});
+      const now = state.audioCtx.currentTime;
+      state.oscLow.frequency.setTargetAtTime(Math.max(20, sample.lowFreq), now, 0.01);
+      state.oscHigh.frequency.setTargetAtTime(Math.max(20, sample.highFreq), now, 0.01);
+      state.gainLow.gain.setTargetAtTime(sample.lowAmp * 0.12, now, 0.015);
+      state.gainHigh.gain.setTargetAtTime(sample.highAmp * 0.09, now, 0.015);
+    }
+
+    async function sendCommand(cmd, subcmd, data) {
+      const pkt = buildCommandPacket(cmd, subcmd, data);
+      if (state.connected && state.commandChar) await state.commandChar.writeValueWithoutResponse(pkt);
+      return pkt;
+    }
+
+    async function sendRumbleSample(sample) {
+      const packet = buildHdRumble2Packet([sample, sample, sample], state.seq);
+      state.seq = (state.seq + 1) & 0x0f;
+      els.packetHex.textContent = formatHex(packet);
+      if (state.connected && state.vibrationChar) await state.vibrationChar.writeValueWithoutResponse(packet);
+    }
+
+    function stopRumbleLoopOnly() {
+      if (state.rumbleTimer) { clearInterval(state.rumbleTimer); state.rumbleTimer = null; }
+      if (state.rumbleStopTimeout) { clearTimeout(state.rumbleStopTimeout); state.rumbleStopTimeout = null; }
+    }
+
+    function clearRumbleTimers() {
+      if (state.patternToken) { state.patternToken.aborted = true; state.patternToken = null; }
+      stopRumbleLoopOnly();
+    }
+
+    function startRumbleLoopOnly(sampleProvider) {
+      stopRumbleLoopOnly();
+      state.rumbleActive = true;
+      const tick = () => {
+        const s = typeof sampleProvider === 'function' ? sampleProvider() : sampleProvider;
+        state.activeSample = s;
+        updateAudioPreview(true, s);
+        sendRumbleSample(s).catch(() => {});
+      };
+      tick();
+      state.rumbleTimer = setInterval(tick, 15);
+    }
+
+    async function startRumble(sampleProvider, durationMs) {
+      clearRumbleTimers();
+      startRumbleLoopOnly(sampleProvider);
+      if (durationMs > 0) state.rumbleStopTimeout = setTimeout(() => { stopRumble(); }, durationMs);
+    }
+
+    async function stopRumble() {
+      clearRumbleTimers();
+      state.rumbleActive = false;
+      state.rumbleLooping = false;
+      state.activeSample = null;
+      state.playingStepIdx = -1;
+      els.jsonStepStatus.textContent = '待機中';
+      validateAndRenderJsonTimeline(-1);
+      els.rumbleLoopBtn.textContent = '連続振動 ON';
+      els.rumbleLoopBtn.className = '';
+      updateAudioPreview(false, { lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0 });
+      await sendRumbleSample({ lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0 }).catch(() => {});
+    }
+
+    async function playJsonEditorPattern() {
+      const pattern = validateAndRenderJsonTimeline(-1);
+      if (!pattern) { setStatus('JSONにエラーがあるため再生できません。', 'red'); return; }
+      await stopRumble();
+      const token = { aborted: false };
+      state.patternToken = token;
+
+      for (let loop = 0; loop < pattern.repeat; loop++) {
+        if (token.aborted) break;
+        for (let i = 0; i < pattern.steps.length; i++) {
+          if (token.aborted) break;
+          const step = pattern.steps[i];
+          state.playingStepIdx = i;
+          els.jsonStepStatus.textContent = '再生中 (' + (loop + 1) + '/' + pattern.repeat + ') Step ' + (i + 1) + '/' + pattern.steps.length;
+          validateAndRenderJsonTimeline(i);
+          if (step.isPause) {
+            stopRumbleLoopOnly();
+            state.rumbleActive = false;
+            state.activeSample = step;
+            updateAudioPreview(false, step);
+            await sendRumbleSample(step).catch(() => {});
+          } else {
+            startRumbleLoopOnly(step);
+          }
+          await new Promise((r) => setTimeout(r, step.durationMs));
+        }
+        if (loop < pattern.repeat - 1 && pattern.gapMs > 0 && !token.aborted) {
+          stopRumbleLoopOnly();
+          state.rumbleActive = false;
+          els.jsonStepStatus.textContent = 'インターバル待機 (' + pattern.gapMs + 'ms)';
+          validateAndRenderJsonTimeline(-1);
+          const silence = { lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0 };
+          state.activeSample = silence;
+          updateAudioPreview(false, silence);
+          await sendRumbleSample(silence).catch(() => {});
+          await new Promise((r) => setTimeout(r, pattern.gapMs));
+        }
+      }
+      if (!token.aborted) {
+        await stopRumble();
+        setStatus('JSONパターン「' + pattern.name + '」の再生を完了しました', state.connected ? 'green' : 'amber');
+      }
+    }
+
+    async function connectJoyCon(side) {
+      if (!navigator.bluetooth) { setStatus('このブラウザは Web Bluetooth API に非対応です。Chrome / Edge をお使いください。', 'red'); return; }
+      try {
+        stopSimulation();
+        setStatus('Joy-Con 2 (' + side + ') を検索中... シンクロボタンを押してください', 'amber');
+        const useName = els.bluefyToggle.checked || /Bluefy/i.test(navigator.userAgent || '');
+        const pidLo = side === 'R' ? 0x66 : 0x67;
+        const filters = useName
+          ? [{ name: 'Joy-Con 2 (' + side + ')' }]
+          : [{ manufacturerData: [{ companyIdentifier: JOYCON2_COMPANY_ID, dataPrefix: new Uint8Array([0, 0, 0, 0, 0, pidLo, 0x20]), mask: new Uint8Array([0, 0, 0, 0, 0, 0xff, 0xff]) }] }];
+        const device = await navigator.bluetooth.requestDevice({ filters, optionalServices: [JOYCON2_UUIDS.PRIMARY_SERVICE] });
+        state.side = side; state.device = device;
+        device.addEventListener('gattserverdisconnected', onDisconnected);
+        const server = await device.gatt.connect();
+        state.service = await server.getPrimaryService(JOYCON2_UUIDS.PRIMARY_SERVICE);
+        state.commandChar = await state.service.getCharacteristic(JOYCON2_UUIDS.COMMAND);
+        state.inputChar = await state.service.getCharacteristic(JOYCON2_UUIDS.COMMON_INPUT);
+        state.vibrationChar = await state.service.getCharacteristic(side === 'R' ? JOYCON2_UUIDS.VIBRATION_R : JOYCON2_UUIDS.VIBRATION_L);
+        state.connected = true; els.disconnectBtn.disabled = false;
+        state.ledMask = side === 'R' ? 0x03 : 0x01;
+        await sendCommand(0x09, 0x07, [state.ledMask, 0, 0, 0, 0, 0, 0, 0]);
+        await applyFeatureFlags();
+        await state.inputChar.startNotifications();
+        state.inputChar.addEventListener('characteristicvaluechanged', onInputReport);
+        state.keepaliveTimer = setInterval(() => {
+          if (state.connected) sendCommand(0x09, 0x07, [state.ledMask, 0, 0, 0, 0, 0, 0, 0]).catch(() => {});
+        }, 1000);
+        updateRumbleInspector();
+        setStatus('接続完了: ' + (device.name || 'Joy-Con 2 (' + side + ')'), 'green');
+      } catch (err) {
+        setStatus('接続キャンセルまたはエラー: ' + err.message, 'red');
+      }
+    }
+
+    async function applyFeatureFlags() {
+      let mask = 0;
+      if (els.featImu.checked) mask |= 0x04;
+      if (els.featMouse.checked) mask |= 0x10;
+      if (els.featMag.checked) mask |= 0x80;
+      if (!state.connected) { setStatus('センサー設定マスク 0x' + mask.toString(16).padStart(2, '0') + '（接続後に適用）', 'amber'); return; }
+      await sendCommand(0x0c, 0x02, [mask, 0, 0, 0]);
+      await new Promise((r) => setTimeout(r, 500));
+      await sendCommand(0x0c, 0x04, [mask, 0, 0, 0]);
+      setStatus('センサー機能を有効化しました (mask: 0x' + mask.toString(16).padStart(2, '0') + ')', 'green');
+    }
+
+    function onInputReport(e) { renderTelemetry(parseInputReport05(e.target.value, state.side)); }
+
+    function onDisconnected() {
+      state.connected = false;
+      stopRumble();
+      if (state.keepaliveTimer) { clearInterval(state.keepaliveTimer); state.keepaliveTimer = null; }
+      els.disconnectBtn.disabled = !state.simMode;
+      setStatus('切断されました（再接続する場合は30秒ほど待つと安定します）', '');
+    }
+
+    async function disconnectAll() {
+      stopSimulation();
+      await stopRumble();
+      if (state.device && state.device.gatt && state.device.gatt.connected) state.device.gatt.disconnect();
+      onDisconnected();
+    }
+
+    function startSimulation() {
+      if (state.simMode) return;
+      state.simMode = true;
+      els.simToggleBtn.textContent = 'シミュレーション: ON';
+      els.simToggleBtn.className = 'btn-emerald';
+      els.disconnectBtn.disabled = false;
+      setStatus('シミュレーション稼働中 — JSONパターン再生・波形・Web Audioプレビューを試せます', 'green');
+      let t = 0;
+      state.simTimer = setInterval(() => {
+        t += 0.08;
+        const buttons = {}; BUTTON_NAMES.forEach((b) => { buttons[b] = false; });
+        if (Math.sin(t * 2) > 0.75) buttons.A = true;
+        if (Math.cos(t * 1.5) > 0.8) buttons.ZR = true;
+        if (state.rumbleActive) buttons.L = true;
+        renderTelemetry({
+          counter: Math.floor(t * 100), buttons,
+          stick: { x: Math.sin(t) * 0.75, y: Math.cos(t * 0.8) * 0.75 },
+          mouse: { x: Math.round(500 + Math.sin(t) * 120), y: Math.round(300 + Math.cos(t) * 80), onSurface: Math.sin(t * 0.5) > 0 },
+          voltageMv: 3980, charging: false,
+          imu: { temperatureC: 31.4, accel: { x: Math.sin(t) * 0.25, y: Math.cos(t) * 0.2, z: 0.98 }, gyro: { x: Math.cos(t * 2) * 18, y: Math.sin(t * 1.7) * 24, z: Math.sin(t) * 12 } },
+        });
+      }, 30);
+    }
+
+    function stopSimulation() {
+      if (!state.simMode) return;
+      state.simMode = false;
+      clearInterval(state.simTimer); state.simTimer = null;
+      els.simToggleBtn.textContent = 'シミュレーション: OFF';
+      els.simToggleBtn.className = '';
+      if (!state.connected) { els.disconnectBtn.disabled = true; setStatus('シミュレーション停止', ''); }
+    }
+
+    function renderTelemetry(data) {
+      state.packetCount++;
+      const now = performance.now();
+      if (now - state.lastRateTs >= 1000) { els.rateReadout.textContent = state.packetCount + ' Hz'; state.packetCount = 0; state.lastRateTs = now; }
+      els.counterVal.textContent = String(data.counter);
+      els.stickXVal.textContent = data.stick.x.toFixed(3);
+      els.stickYVal.textContent = data.stick.y.toFixed(3);
+      els.mouseVal.textContent = data.mouse.x + ', ' + data.mouse.y + ' (' + (data.mouse.onSurface ? '接地' : '浮上') + ')';
+      if (data.voltageMv > 0) {
+        const pct = Math.max(0, Math.min(100, Math.round(((data.voltageMv - 3300) / 850) * 100)));
+        els.batteryBadge.textContent = 'バッテリー: ' + pct + '% (' + (data.voltageMv / 1000).toFixed(2) + 'V' + (data.charging ? ' ⚡' : '') + ')';
+      }
+      if (data.imu.temperatureC !== null) els.tempVal.textContent = '温度: ' + data.imu.temperatureC.toFixed(1) + ' °C';
+      els.axVal.textContent = data.imu.accel.x.toFixed(3);
+      els.ayVal.textContent = data.imu.accel.y.toFixed(3);
+      els.azVal.textContent = data.imu.accel.z.toFixed(3);
+      els.gxVal.textContent = data.imu.gyro.x.toFixed(2);
+      els.gyVal.textContent = data.imu.gyro.y.toFixed(2);
+      els.gzVal.textContent = data.imu.gyro.z.toFixed(2);
+      for (const name of BUTTON_NAMES) buttonEls[name].classList.toggle('active', Boolean(data.buttons[name]));
+      drawStick(data.stick.x, data.stick.y);
+    }
+
+    function drawStick(x, y) {
+      const ctx = els.stickCanvas.getContext('2d');
+      const w = els.stickCanvas.width, h = els.stickCanvas.height, cx = w / 2, cy = h / 2, r = 40;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(148,163,184,0.25)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(cx + x * (r - 6), cy - y * (r - 6), 6.5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function drawWaveLoop() {
+      const canvas = els.waveCanvas;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && canvas.width !== Math.round(rect.width * dpr)) {
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(148,163,184,0.2)'; ctx.lineWidth = 1 * dpr;
+      ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+      const s = state.activeSample || getSliderSample();
+      let lAmp = s.lowAmp || 0, hAmp = s.highAmp || 0;
+      if (lAmp + hAmp > 0.98) { const sc = 0.98 / (lAmp + hAmp); lAmp *= sc; hAmp *= sc; }
+      if (state.rumbleActive) state.wavePhase += 0.25;
+      ctx.strokeStyle = state.rumbleActive ? '#fbbf24' : '#38bdf8';
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath();
+      const samples = 220;
+      for (let i = 0; i <= samples; i++) {
+        const t = (i / samples) * 0.03;
+        const yNorm = lAmp * Math.sin(2 * Math.PI * (s.lowFreq || 160) * t + state.wavePhase) + hAmp * Math.sin(2 * Math.PI * (s.highFreq || 320) * t + state.wavePhase * 1.3);
+        const px = (i / samples) * w, py = h / 2 - yNorm * (h * 0.42);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      requestAnimationFrame(drawWaveLoop);
+    }
+
+    els.connectLBtn.addEventListener('click', () => connectJoyCon('L'));
+    els.connectRBtn.addEventListener('click', () => connectJoyCon('R'));
+    els.disconnectBtn.addEventListener('click', disconnectAll);
+    els.simToggleBtn.addEventListener('click', () => { if (state.simMode) stopSimulation(); else startSimulation(); });
+    els.jsonEditor.addEventListener('input', () => validateAndRenderJsonTimeline(state.playingStepIdx));
+    els.jsonPlayBtn.addEventListener('click', playJsonEditorPattern);
+    els.jsonStopBtn.addEventListener('click', stopRumble);
+    els.jsonFormatBtn.addEventListener('click', () => {
+      try { els.jsonEditor.value = JSON.stringify(JSON.parse(els.jsonEditor.value), null, 2); validateAndRenderJsonTimeline(state.playingStepIdx); }
+      catch (err) { setStatus('JSON整形エラー: ' + err.message, 'red'); }
+    });
+    els.jsonCopyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(els.jsonEditor.value);
+        setStatus('JSONパターンをクリップボードにコピーしました', 'green');
+      } catch {
+        els.jsonEditor.select();
+        setStatus('JSONテキストを選択しました（Cmd/Ctrl+C でコピーできます）', 'amber');
+      }
+    });
+    [els.lowFreqSlider, els.lowAmpSlider, els.highFreqSlider, els.highAmpSlider].forEach((sl) => sl.addEventListener('input', () => updateRumbleInspector()));
+    els.rumbleHoldBtn.addEventListener('pointerdown', () => startRumble(getSliderSample, 0));
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => els.rumbleHoldBtn.addEventListener(ev, () => { if (!state.rumbleLooping) stopRumble(); }));
+    els.rumblePulseBtn.addEventListener('click', () => startRumble(getSliderSample, 400));
+    els.rumbleLoopBtn.addEventListener('click', () => {
+      if (state.rumbleLooping) stopRumble();
+      else {
+        state.rumbleLooping = true;
+        els.rumbleLoopBtn.textContent = '連続振動 停止';
+        els.rumbleLoopBtn.className = 'btn-rose';
+        startRumble(getSliderSample, 0);
+      }
+    });
+    els.rumbleStopBtn.addEventListener('click', stopRumble);
+    els.builtInVibBtn.addEventListener('click', async () => {
+      try {
+        const pkt = await sendCommand(0x0a, 0x02, [0x03, 0, 0, 0]);
+        els.packetHex.textContent = 'CMD 0x0A: ' + formatHex(pkt);
+        setStatus(state.connected ? '内蔵接続バイブ (0x0A / 0x02) を送信しました' : '内蔵接続バイブパケット生成済み（実機接続時に振動します）', state.connected ? 'green' : 'amber');
+      } catch (err) { setStatus('送信エラー: ' + err.message, 'red'); }
+    });
+    document.querySelectorAll('.led-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const mask = Number(btn.dataset.led); state.ledMask = mask;
+        document.querySelectorAll('.led-btn').forEach((b) => { b.className = 'led-btn btn-chip'; });
+        btn.className = 'led-btn btn-chip active';
+        await sendCommand(0x09, 0x07, [mask, 0, 0, 0, 0, 0, 0, 0]).catch(() => {});
+      });
+    });
+    els.applyFeatBtn.addEventListener('click', applyFeatureFlags);
+
+    loadJsonExample('heavyImpact');
+    updateRumbleInspector();
+    drawStick(0, 0);
+    requestAnimationFrame(drawWaveLoop);
+  </script>
+</body>
+</html>

@@ -1,0 +1,66 @@
+{
+  "uiClick": {
+    "name": "UI クリック感（軽快）",
+    "repeat": 1,
+    "gapMs": 0,
+    "steps": [
+      { "lowFreq": 160, "lowAmp": 0.15, "highFreq": 380, "highAmp": 0.45, "durationMs": 25 }
+    ]
+  },
+  "hardTap": {
+    "name": "硬い衝突（コツッ）",
+    "repeat": 1,
+    "gapMs": 0,
+    "steps": [
+      { "lowFreq": 140, "lowAmp": 0.35, "highFreq": 450, "highAmp": 0.55, "durationMs": 35 }
+    ]
+  },
+  "heavyImpact": {
+    "name": "重い着地・爆発（3段階減衰）",
+    "repeat": 1,
+    "gapMs": 0,
+    "steps": [
+      { "lowFreq": 55, "lowAmp": 0.80, "highFreq": 160, "highAmp": 0.18, "durationMs": 80 },
+      { "lowFreq": 75, "lowAmp": 0.45, "highFreq": 210, "highAmp": 0.15, "durationMs": 100 },
+      { "lowFreq": 100, "lowAmp": 0.15, "highFreq": 250, "highAmp": 0.05, "durationMs": 90 }
+    ]
+  },
+  "heartbeat": {
+    "name": "鼓動・ドキドキ（2回リピート）",
+    "repeat": 2,
+    "gapMs": 360,
+    "steps": [
+      { "lowFreq": 55, "lowAmp": 0.68, "highFreq": 120, "highAmp": 0.12, "durationMs": 85 },
+      { "pauseMs": 110 },
+      { "lowFreq": 70, "lowAmp": 0.48, "highFreq": 150, "highAmp": 0.08, "durationMs": 70 }
+    ]
+  },
+  "errorBuzz": {
+    "name": "エラー・拒否（ブブッ）",
+    "repeat": 1,
+    "gapMs": 0,
+    "steps": [
+      { "lowFreq": 110, "lowAmp": 0.45, "highFreq": 220, "highAmp": 0.25, "durationMs": 60 },
+      { "pauseMs": 60 },
+      { "lowFreq": 110, "lowAmp": 0.45, "highFreq": 220, "highAmp": 0.25, "durationMs": 65 }
+    ]
+  },
+  "dialScroll": {
+    "name": "ダイヤル回転（5目盛り）",
+    "repeat": 5,
+    "gapMs": 55,
+    "steps": [
+      { "lowFreq": 160, "lowAmp": 0.12, "highFreq": 340, "highAmp": 0.32, "durationMs": 20 }
+    ]
+  },
+  "coinChime": {
+    "name": "アイテム取得（音階上昇）",
+    "repeat": 1,
+    "gapMs": 0,
+    "steps": [
+      { "lowFreq": 220, "lowAmp": 0.18, "highFreq": 440, "highAmp": 0.35, "durationMs": 55 },
+      { "lowFreq": 294, "lowAmp": 0.18, "highFreq": 587, "highAmp": 0.38, "durationMs": 55 },
+      { "lowFreq": 440, "lowAmp": 0.15, "highFreq": 880, "highAmp": 0.42, "durationMs": 95 }
+    ]
+  }
+}
