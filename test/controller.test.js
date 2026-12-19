@@ -146,3 +146,36 @@ test('パターン再生を停止すると長い待機も解除される', { tim
   await playing;
   assert.deepEqual(steps, [0]);
 });
+
+test('ボタンの押下・解放と購読解除、切断後の初期値', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  const events = [];
+  const off = pad.onButton('a', ({button}) => events.push(button));
+  const offUp = pad.on('buttonup', ({button}) => events.push('-' + button));
+  assert.equal(pad.battery.percent, null);
+  mock.report(8);
+  mock.report(8);
+  assert.equal(pad.isPressed('a'), true);
+  assert.equal(pad.stick, pad.lastState.stick);
+  assert.equal(pad.battery.percent, 80);
+  mock.report(0);
+  off();
+  offUp();
+  mock.report(8);
+  assert.deepEqual(events, ['a', '-a']);
+  mock.device.gatt.disconnect();
+  assert.equal(pad.isPressed('a'), false);
+  assert.equal(pad.stick.x, 0);
+});
+
+test('短縮APIで振動を開始し、入力ミスを検出する', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  assert.throws(() => pad.onButton('unknown', () => {}), RangeError);
+  await assert.rejects(pad.vibrate(-1), RangeError);
+  await pad.vibrate(200);
+  await pad.stopRumble();
+  assert.ok(mock.writes.at(-2).slice(2).some(Boolean));
+  assert.ok(mock.writes.at(-1).slice(2).every(byte => byte === 0));
+});

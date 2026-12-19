@@ -424,6 +424,12 @@ var RUMBLE_PRESETS = Object.freeze({
 // src/controller.js
 var RECONNECT_COOLDOWN_MS = 3e4;
 var lastDisconnectMap = /* @__PURE__ */ new Map();
+var neutral = parseInputReport05(new DataView(new ArrayBuffer(0)));
+Object.freeze(neutral.stick);
+Object.freeze(neutral.battery);
+function validateButton(button) {
+  if (!Object.hasOwn(neutral.buttons, button)) throw new RangeError("Unknown button: " + button);
+}
 var JoyCon2 = class _JoyCon2 extends EventTarget {
   constructor({ side = "L", deadzone = 0.1, rumbleTickMs = 15 } = {}) {
     super();
@@ -452,6 +458,32 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     this._playerLedMask = JOYCON2_PLAYER_LEDS.P1;
     this._onInputBound = this._handleInput.bind(this);
     this._onDisconnectBound = this._handleDisconnect.bind(this);
+  }
+  get stick() {
+    return this.lastState?.stick ?? neutral.stick;
+  }
+  get battery() {
+    return this.lastState?.battery ?? neutral.battery;
+  }
+  isPressed(button) {
+    validateButton(button);
+    return this.lastState?.buttons[button] ?? false;
+  }
+  on(type, listener) {
+    if (typeof listener !== "function") throw new TypeError("listener は関数で指定してください。");
+    const handler = (event) => listener(event.detail);
+    this.addEventListener(type, handler);
+    return () => this.removeEventListener(type, handler);
+  }
+  onButton(button, listener) {
+    validateButton(button);
+    if (typeof listener !== "function") throw new TypeError("listener は関数で指定してください。");
+    return this.on("buttondown", (detail) => {
+      if (detail.button === button) listener(detail);
+    });
+  }
+  vibrate(durationMs = 300) {
+    return this.rumble({ durationMs });
   }
   static isSupported() {
     return typeof navigator !== "undefined" && Boolean(navigator.bluetooth);
