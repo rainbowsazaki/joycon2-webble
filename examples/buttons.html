@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joy-Con 2 のボタン入力</title>
+<h1>Joy-Con 2（右）のボタン入力</h1>
+<p>接続後、A を押すと 200 ミリ秒振動します。</p>
+<button id="connect">機器を選ぶ</button>
+<button id="reconnect" disabled>再接続</button>
+<button id="disconnect" disabled>切断</button>
+<p><output id="status">未接続</output></p>
+<script type="module">
+  import JoyCon2 from '../dist/joycon2-webble.js';
+
+  const select = document.querySelector('#connect');
+  const retry = document.querySelector('#reconnect');
+  const close = document.querySelector('#disconnect');
+  const status = document.querySelector('#status');
+  let pad;
+
+  function update(busy = false) {
+    select.disabled = busy || !!pad?.connected || !JoyCon2.isSupported();
+    retry.disabled = busy || !pad || pad.connected;
+    close.disabled = busy || !pad?.connected;
+  }
+
+  function showError(error) {
+    status.value = error.message;
+  }
+
+  async function run(action) {
+    update(true);
+    try {
+      await action();
+      status.value = pad.connected ? '接続中' : '切断しました';
+    } catch (error) {
+      showError(error);
+    } finally {
+      update();
+    }
+  }
+
+  select.onclick = () => run(async () => {
+    pad = await JoyCon2.connect({ side: 'R' });
+    pad.on('buttondown', ({ button }) => { status.value = button; });
+    pad.onButton('a', () => pad.vibrate(200).catch(showError));
+    pad.on('error', ({ error }) => showError(error));
+    pad.on('disconnect', () => {
+      status.value = '切断しました';
+      update();
+    });
+  });
+  retry.onclick = () => run(() => pad.reconnect());
+  close.onclick = () => run(() => pad.disconnect());
+  if (!JoyCon2.isSupported()) status.value = 'Web Bluetooth を利用できません';
+  update();
+</script>
+</html>

@@ -2,6 +2,8 @@
 
 Web Bluetooth で Joy-Con 2 に接続し、ボタンやセンサーの入力を受け取ったり、LED と振動を制御したりするブラウザ用ライブラリです。
 
+[日本語 API リファレンス](docs/api.md) · [ボタン入力・振動・再接続のサンプル](examples/buttons.html)
+
 ## 使い方
 
 [dist/joycon2-webble.js](dist/joycon2-webble.js) を HTML と同じ場所にコピーします。実行時に追加のライブラリは不要です。Web Bluetooth 対応ブラウザで HTTPS または localhost から開き、接続ボタンを押して Joy-Con 2 を選択します。
@@ -18,13 +20,15 @@ Web Bluetooth で Joy-Con 2 に接続し、ボタンやセンサーの入力を�
     connect.disabled = true;
     try {
       const pad = await JoyCon2.connect({ side: 'R' }); // 左は 'L'
-      pad.addEventListener('buttondown', ({ detail }) => console.log(detail.button));
+      pad.on('buttondown', ({ button }) => console.log(button));
+      pad.onButton('a', () => pad.vibrate(200).catch(console.error));
+      pad.on('error', ({ operation, error }) => console.error(operation, error));
       pad.addEventListener('disconnect', () => {
         connect.disabled = false;
         disconnect.disabled = true;
       }, { once: true });
       disconnect.disabled = false;
-      disconnect.onclick = () => pad.disconnect();
+      disconnect.onclick = () => pad.disconnect().catch(console.error);
     } catch (error) {
       connect.disabled = false;
       console.error(error);
@@ -32,6 +36,8 @@ Web Bluetooth で Joy-Con 2 に接続し、ボタンやセンサーの入力を�
   };
 </script>
 ```
+
+TypeScript を使う場合は [joycon2-webble.d.ts](dist/joycon2-webble.d.ts) を同名の JS と同じディレクトリに置いてください。
 
 ## 開発
 
@@ -53,6 +59,7 @@ npm run dev
 | src/rumble.js、src/patterns.js | 振動データの変換、JSON の検証、プリセット |
 | demo/ | デモの HTML、CSS、JavaScript |
 | scripts/build.js | esbuild による単一 ES モジュールの生成とサンプルの書き出し |
+| src/index.d.ts、type-tests/ | 型定義の編集元と利用例の型検証 |
 | test/ | Node.js 標準テストランナーによる実機不要のテスト |
 
 ライブラリの変更後は以下を順に実行します。
@@ -62,4 +69,4 @@ npm run build
 npm test
 ```
 
-生成される `dist/joycon2-webble.js` と [examples/rumble-patterns.json](examples/rumble-patterns.json) はソースと一緒にコミットします。振動サンプルの編集先は `src/patterns.js` です。
+`npm test` はモックを含む自動テストと TypeScript の型チェックを実行します。生成される `dist/joycon2-webble.js`、`dist/joycon2-webble.d.ts` と [examples/rumble-patterns.json](examples/rumble-patterns.json) はソースと一緒にコミットします。振動サンプルの編集先は `src/patterns.js` です。
