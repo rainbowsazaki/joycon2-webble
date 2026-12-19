@@ -1,3 +1,5 @@
+import { validateInput } from './validation.js';
+
 /**
  * Decode packed 12-bit stick X/Y from 3 bytes into normalized [-1, 1].
  * @param {DataView} view
@@ -20,7 +22,7 @@ function decodeStick(view, offset, deadzone = 0.1) {
   ny = Math.max(-1, Math.min(1, ny));
 
   const mag = Math.hypot(nx, ny);
-  if (mag < deadzone) {
+  if (mag <= deadzone) {
     return { rawX, rawY, x: 0, y: 0 };
   }
   const scaled = (mag - deadzone) / (1 - deadzone);
@@ -40,6 +42,7 @@ function decodeStick(view, offset, deadzone = 0.1) {
  * @param {number} [deadzone=0.1]
  */
 export function parseInputReport05(view, side = 'L', deadzone = 0.1) {
+  validateInput(side, deadzone);
   const len = view.byteLength;
   const counter = len >= 4 ? view.getUint32(0, true) : 0;
 

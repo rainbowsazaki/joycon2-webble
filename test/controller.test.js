@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import JoyCon2, { JOYCON2_UUIDS as UUID, buildCommandPacket, parseInputReport05 } from '../dist/joycon2-webble.js';
+
+const options = { side: 'R', enableMouse: false, enableImu: false };
+function mockBluetooth(t) {
+  const device = new EventTarget();
+  const input = new EventTarget();
+  const mock = { device, input, requests: 0, writes: [], pending: 0, peak: 0 };
+  input.startNotifications = async () => {
+    if (mock.failInit) throw new Error('notification failed');
+  };
+  input.stopNotifications = async () => {};
+  mock.report = (buttons) => {
+    input.value = new DataView(new ArrayBuffer(62));
+    input.value.setUint8(4, buttons);
+    input.value.setUint16(31, 3980, true);
+    input.dispatchEvent(new Event('characteristicvaluechanged'));
+  };
+  const service = {
+    async getCharacteristic(uuid) {
+      if (uuid === UUID.COMMON_INPUT) return input;
+      return {
+        async writeValueWithoutResponse(packet) {
+          mock.writes.push(packet);
+          mock.peak = Math.max(mock.peak, ++mock.pending);
+          await delay(2);
+          mock.pending--;
+          if (mock.failWrite) throw new Error('write failed');
+        },
+      };
+    },
+  };
+  device.id = t.name;
+  device.gatt = {
+    connected: false,
+    async connect() { this.connected = true; return this; },
+    async getPrimaryService() { return service; },
+    disconnect() {
+      this.connected = false;
+      device.dispatchEvent(new Event('gattserverdisconnected'));
+    },
+  };
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'bluetooth');
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: {
+    async requestDevice() { mock.requests++; return device; },
+  } });
+  t.after(() => {
+    device.gatt.disconnect();
+    if (previous) Object.defineProperty(navigator, 'bluetooth', previous);
+    else delete navigator.bluetooth;
+  });
+  return mock;
+}
+
+test('設定とコマンドを検証し、中央・デッドゾーン0でも有限値を返す', async t => {
+  const mock = mockBluetooth(t);
+  for (const cmd of [277, '21', -1, NaN, 2.5]) assert.throws(() => buildCommandPacket(cmd, 0));
+  assert.throws(() => buildCommandPacket(1, 256));
+  assert.throws(() => buildCommandPacket(1, 0, [256]));
+  assert.throws(() => buildCommandPacket(1, 0, new Uint8Array(256)));
+  for (const invalid of [{side:'X'}, {deadzone:1}, {rumbleTickMs:0}, {playerLed:16}, {enableImu:'false'}]) {
+    await assert.rejects(JoyCon2.connect({ ...options, ...invalid }));
+  }
+  assert.equal(mock.requests, 0);
+  const view = new DataView(new ArrayBuffer(16));
+  new Uint8Array(view.buffer, 10).set([0, 8, 128]);
+  assert.equal(parseInputReport05(view, 'L', 0).stick.x, 0);
+});

@@ -1,3 +1,4 @@
+import { integer, validateFlags, validateInput } from './validation.js';
 import { JOYCON2_COMPANY_ID, JOYCON2_UUIDS, JOYCON2_PLAYER_LEDS, JOYCON2_FEATURE_FLAGS } from './constants.js';
 import { buildCommandPacket } from './command.js';
 import { parseInputReport05 } from './input.js';
@@ -14,6 +15,8 @@ const lastDisconnectMap = new Map();
 export class JoyCon2 extends EventTarget {
   constructor({ side = 'L', deadzone = 0.1, rumbleTickMs = 15 } = {}) {
     super();
+    validateInput(side, deadzone);
+    integer(rumbleTickMs, 'rumbleTickMs', 2147483647, 1);
     this.side = side;
     this.deadzone = deadzone;
     this.rumbleTickMs = rumbleTickMs;
@@ -49,7 +52,13 @@ export class JoyCon2 extends EventTarget {
     enableMouse = true,
     enableMagnetometer = false,
     playerLed,
+    deadzone = 0.1,
+    rumbleTickMs = 15,
   } = {}) {
+    validateInput(side === 'auto' ? 'L' : side, deadzone);
+    integer(rumbleTickMs, 'rumbleTickMs', 2147483647, 1);
+    validateFlags({ enableImu, enableMouse, enableMagnetometer, useNameFilter });
+    if (playerLed !== undefined) integer(playerLed, 'playerLed', 15);
     if (!JoyCon2.isSupported()) {
       throw new Error('Web Bluetooth API is not supported in this browser. Use Chrome or Edge.');
     }
@@ -127,7 +136,7 @@ export class JoyCon2 extends EventTarget {
     const detectedSide =
       side === 'auto' ? (/\(R\)/i.test(device.name || '') ? 'R' : 'L') : side;
 
-    const instance = new JoyCon2({ side: detectedSide });
+    const instance = new JoyCon2({ side: detectedSide, deadzone, rumbleTickMs });
     await instance._attachDevice(device, {
       enableImu,
       enableMouse,
@@ -190,11 +199,13 @@ export class JoyCon2 extends EventTarget {
   }
 
   async setPlayerLed(mask = JOYCON2_PLAYER_LEDS.P1) {
-    this._playerLedMask = mask & 0x0f;
+    integer(mask, 'mask', 15);
+    this._playerLedMask = mask;
     return this.sendCommand(0x09, 0x07, [this._playerLedMask, 0, 0, 0, 0, 0, 0, 0]);
   }
 
   async enableFeatures({ imu = true, mouse = true, magnetometer = false } = {}) {
+    validateFlags({ imu, mouse, magnetometer });
     let mask = 0;
     if (imu) mask |= JOYCON2_FEATURE_FLAGS.IMU;
     if (mouse) mask |= JOYCON2_FEATURE_FLAGS.MOUSE;
@@ -207,6 +218,7 @@ export class JoyCon2 extends EventTarget {
   }
 
   async playBuiltInVibration(sampleId = 0x03) {
+    integer(sampleId, 'sampleId');
     return this.sendCommand(0x0a, 0x02, [sampleId & 0xff, 0x00, 0x00, 0x00]);
   }
 
@@ -228,6 +240,13 @@ export class JoyCon2 extends EventTarget {
     highAmp = 0.3,
     durationMs = 300,
   } = {}) {
+    integer(durationMs, 'durationMs', 2147483647);
+    for (const [name, value] of Object.entries({ lowAmp, highAmp, lowFreq, highFreq })) {
+      const max = name.endsWith('Amp') ? 1 : 16000;
+      if (!Number.isFinite(value) || value < 0 || value > max) {
+        throw new RangeError(`${name} は 0〜${max} の数値で指定してください。`);
+      }
+    }
     this._clearRumbleTimers();
     const sample = { lowFreq, lowAmp, highFreq, highAmp };
     const tick = () => {
