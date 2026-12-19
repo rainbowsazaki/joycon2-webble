@@ -68,3 +68,33 @@ test('設定とコマンドを検証し、中央・デッドゾーン0でも有�
   new Uint8Array(view.buffer, 10).set([0, 8, 128]);
   assert.equal(parseInputReport05(view, 'L', 0).stick.x, 0);
 });
+
+test('初期化に失敗したらGATTを切断し、同じ機器で再試行できる', async t => {
+  const mock = mockBluetooth(t);
+  mock.failInit = true;
+  await assert.rejects(JoyCon2.connect(options), /notification failed/);
+  assert.equal(mock.device.gatt.connected, false);
+  mock.failInit = false;
+  const pad = await JoyCon2.connect(options);
+  assert.equal(pad.connected, true);
+});
+
+test('切断は一度だけ通知し、再接続ではデバイス選択とリスナー登録を繰り返さない', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  let count = 0, inputs = 0;
+  pad.addEventListener('disconnect', () => count++);
+  pad.addEventListener('input', () => inputs++);
+  await Promise.all([pad.disconnect(), pad.disconnect()]);
+  await pad.disconnect();
+  assert.equal(count, 1);
+  mock.report(8);
+  assert.equal(inputs, 0);
+  await Promise.all([pad.reconnect(), pad.reconnect()]);
+  assert.equal(mock.requests, 1);
+  mock.report(8);
+  assert.equal(inputs, 1);
+  mock.device.gatt.disconnect();
+  assert.equal(count, 2);
+  assert.equal(pad.lastState, null);
+});

@@ -438,6 +438,9 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     this.inputChar = null;
     this.commandChar = null;
     this.vibrationChar = null;
+    this._session = null;
+    this._opening = null;
+    this._closing = null;
     this.connected = false;
     this.lastState = null;
     this._prevButtons = {};
@@ -536,17 +539,47 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     }
     const detectedSide = side === "auto" ? /\(R\)/i.test(device.name || "") ? "R" : "L" : side;
     const instance = new _JoyCon2({ side: detectedSide, deadzone, rumbleTickMs });
-    await instance._attachDevice(device, {
-      enableImu,
-      enableMouse,
-      enableMagnetometer,
-      playerLed: playerLed ?? (detectedSide === "R" ? JOYCON2_PLAYER_LEDS.P2 : JOYCON2_PLAYER_LEDS.P1)
-    });
-    return instance;
+    instance.device = device;
+    instance._options = { enableImu, enableMouse, enableMagnetometer, playerLed };
+    return instance.reconnect();
+  }
+  async reconnect() {
+    if (!this.device) throw new Error("先に JoyCon2.connect() で機器を選択してください。");
+    if (this._closing) await this._closing;
+    if (this._opening) return this._opening;
+    if (this.connected) return this;
+    this._opening = this._attachDevice(this.device, this._options);
+    try {
+      await this._opening;
+      return this;
+    } finally {
+      this._opening = null;
+    }
   }
   async _attachDevice(device, initOptions) {
-    this.device = device;
-    this.device.addEventListener("gattserverdisconnected", this._onDisconnectBound);
+    const session = { ready: false };
+    this._session = session;
+    device.addEventListener("gattserverdisconnected", this._onDisconnectBound);
+    try {
+      await this._initialize(device, initOptions);
+      if (this._session !== session || !device.gatt.connected) {
+        throw new Error("初期化中に接続が切れました。");
+      }
+      session.ready = true;
+      this.connected = true;
+      this.inputChar.addEventListener("characteristicvaluechanged", this._onInputBound);
+      this._keepaliveTimer = setInterval(() => {
+        if (this.connected) this.setPlayerLed(this._playerLedMask).catch(() => {
+        });
+      }, 1e3);
+      return this;
+    } catch (error) {
+      this._handleDisconnect();
+      if (device.gatt?.connected) device.gatt.disconnect();
+      throw error;
+    }
+  }
+  async _initialize(device, initOptions) {
     this.server = await device.gatt.connect();
     this.service = await this.server.getPrimaryService(JOYCON2_UUIDS.PRIMARY_SERVICE);
     this.commandChar = await this.service.getCharacteristic(JOYCON2_UUIDS.COMMAND);
@@ -559,8 +592,8 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
       this.vibrationChar = await this.service.getCharacteristic(fallbackVibUuid);
       this.side = this.side === "R" ? "L" : "R";
     }
-    this.connected = true;
-    await this.setPlayerLed(initOptions.playerLed);
+    const defaultLed = this.side === "R" ? JOYCON2_PLAYER_LEDS.P2 : JOYCON2_PLAYER_LEDS.P1;
+    await this.setPlayerLed(initOptions.playerLed ?? defaultLed);
     if (initOptions.enableImu || initOptions.enableMouse || initOptions.enableMagnetometer) {
       await this.enableFeatures({
         imu: initOptions.enableImu,
@@ -569,16 +602,9 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
       });
     }
     await this.inputChar.startNotifications();
-    this.inputChar.addEventListener("characteristicvaluechanged", this._onInputBound);
-    this._keepaliveTimer = setInterval(() => {
-      if (this.connected) {
-        this.setPlayerLed(this._playerLedMask).catch(() => {
-        });
-      }
-    }, 1e3);
   }
   async sendCommand(cmd, subcmd, data = []) {
-    if (!this.connected || !this.commandChar) {
+    if (!this._session || !this.commandChar) {
       throw new Error("Joy-Con 2 is not connected.");
     }
     const packet = buildCommandPacket(cmd, subcmd, data);
@@ -759,29 +785,46 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     this.dispatchEvent(new CustomEvent("input", { detail: state }));
   }
   _handleDisconnect() {
+    const session = this._session;
+    this._session = null;
     this.connected = false;
+    this.device?.removeEventListener("gattserverdisconnected", this._onDisconnectBound);
+    this.inputChar?.removeEventListener("characteristicvaluechanged", this._onInputBound);
     this._clearRumbleTimers();
-    if (this._keepaliveTimer) {
-      clearInterval(this._keepaliveTimer);
-      this._keepaliveTimer = null;
-    }
-    if (this.device) {
-      lastDisconnectMap.set(this.device.id, Date.now());
-    }
+    clearInterval(this._keepaliveTimer);
+    this._keepaliveTimer = null;
+    this.server = this.service = this.commandChar = this.inputChar = this.vibrationChar = null;
+    this.lastState = null;
+    this._prevButtons = {};
+    this._rumbleSeq = 0;
+    if (!session?.ready) return;
+    lastDisconnectMap.set(this.device.id, Date.now());
     this.dispatchEvent(new CustomEvent("disconnect", { detail: { side: this.side } }));
   }
   async disconnect() {
-    await this.stopRumble().catch(() => {
+    if (this._opening) await this._opening.catch(() => {
     });
-    if (this.inputChar) {
-      this.inputChar.removeEventListener("characteristicvaluechanged", this._onInputBound);
-      await this.inputChar.stopNotifications().catch(() => {
-      });
+    if (this._closing) return this._closing;
+    if (!this.connected) return;
+    this._closing = this._close();
+    try {
+      await this._closing;
+    } finally {
+      this._closing = null;
     }
-    if (this.device && this.device.gatt && this.device.gatt.connected) {
-      this.device.gatt.disconnect();
+  }
+  async _close() {
+    clearInterval(this._keepaliveTimer);
+    try {
+      await this.stopRumble();
+      await this.inputChar?.stopNotifications();
+    } finally {
+      try {
+        if (this.device.gatt.connected) this.device.gatt.disconnect();
+      } finally {
+        this._handleDisconnect();
+      }
     }
-    this._handleDisconnect();
   }
 };
 var controller_default = JoyCon2;
