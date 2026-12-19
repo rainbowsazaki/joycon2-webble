@@ -170,6 +170,10 @@ function updateAudioPreview(active, sample) {
   state.gainHigh.gain.setTargetAtTime(sample.highAmp * 0.09, now, 0.015);
 }
 
+function showWriteError(error) {
+  setStatus('通信エラー: ' + error.message, 'red');
+}
+
 async function sendRumbleSample(sample) {
   const seq = state.seq;
   state.seq = (seq + 1) & 0x0f;
@@ -192,14 +196,22 @@ function clearRumbleTimers() {
 function startRumbleLoopOnly(sampleProvider) {
   stopRumbleLoopOnly();
   state.rumbleActive = true;
+  let sending = false;
   const tick = () => {
     const s = typeof sampleProvider === 'function' ? sampleProvider() : sampleProvider;
     state.activeSample = s;
     updateAudioPreview(true, s);
-    sendRumbleSample(s).catch(() => {});
+    if (sending) return;
+    sending = true;
+    sendRumbleSample(s).catch(error => {
+      if (state.rumbleTimer !== timer) return;
+      stopRumble();
+      showWriteError(error);
+    }).finally(() => { sending = false; });
   };
+  const timer = setInterval(tick, 15);
+  state.rumbleTimer = timer;
   tick();
-  state.rumbleTimer = setInterval(tick, 15);
 }
 
 async function startRumble(sampleProvider, durationMs) {
@@ -219,13 +231,30 @@ async function stopRumble() {
   els.rumbleLoopBtn.textContent = '連続振動 ON';
   els.rumbleLoopBtn.className = '';
   updateAudioPreview(false, { lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0 });
-  await sendRumbleSample({ lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0 }).catch(() => {});
+  try {
+    await sendRumbleSample({ lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0 });
+    return true;
+  } catch (error) {
+    showWriteError(error);
+    return false;
+  }
+}
+
+async function sendPause(sample) {
+  try {
+    await sendRumbleSample(sample);
+    return true;
+  } catch (error) {
+    await stopRumble();
+    showWriteError(error);
+    return false;
+  }
 }
 
 async function playJsonEditorPattern() {
   const pattern = validateAndRenderJsonTimeline(-1);
   if (!pattern) { setStatus('JSONにエラーがあるため再生できません。', 'red'); return; }
-  await stopRumble();
+  if (!await stopRumble()) return;
   const token = { aborted: false };
   state.patternToken = token;
 
@@ -242,7 +271,7 @@ async function playJsonEditorPattern() {
         state.rumbleActive = false;
         state.activeSample = step;
         updateAudioPreview(false, step);
-        await sendRumbleSample(step).catch(() => {});
+        if (!await sendPause(step)) return;
       } else {
         startRumbleLoopOnly(step);
       }
@@ -256,12 +285,12 @@ async function playJsonEditorPattern() {
       const silence = { lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0 };
       state.activeSample = silence;
       updateAudioPreview(false, silence);
-      await sendRumbleSample(silence).catch(() => {});
+      if (!await sendPause(silence)) return;
       await new Promise((r) => setTimeout(r, pattern.gapMs));
     }
   }
   if (!token.aborted) {
-    await stopRumble();
+    if (!await stopRumble()) return;
     setStatus('JSONパターン「' + pattern.name + '」の再生を完了しました', state.controller ? 'green' : 'amber');
   }
 }
@@ -290,7 +319,8 @@ async function connectJoyCon(side) {
     state.controller = controller;
     state.side = controller.side;
     state.seq = 0;
-    controller.addEventListener('input', (event) => renderTelemetry(event.detail));
+    controller.on('input', renderTelemetry);
+    controller.on('error', ({ error }) => showWriteError(error));
     controller.addEventListener('disconnect', onDisconnected, { once: true });
     els.disconnectBtn.disabled = false;
     updateRumbleInspector();
@@ -329,7 +359,7 @@ function onDisconnected() {
 async function disconnectAll() {
   stopSimulation();
   clearRumbleTimers();
-  if (state.controller) await state.controller.disconnect();
+  if (state.controller) await state.controller.disconnect().catch(showWriteError);
   else onDisconnected();
 }
 
@@ -477,7 +507,7 @@ document.querySelectorAll('.led-btn').forEach((btn) => {
     const mask = Number(btn.dataset.led);
     document.querySelectorAll('.led-btn').forEach((b) => { b.className = 'led-btn btn-chip'; });
     btn.className = 'led-btn btn-chip active';
-    await state.controller?.setPlayerLed(mask).catch(() => {});
+    await state.controller?.setPlayerLed(mask).catch(showWriteError);
   });
 });
 els.applyFeatBtn.addEventListener('click', applyFeatureFlags);
