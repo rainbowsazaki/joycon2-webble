@@ -1,0 +1,28 @@
+import JoyCon2, { type Button, type InputState, JOYCON2_PLAYER_LEDS, RUMBLE_JSON_EXAMPLES } from '../dist/joycon2-webble.js';
+
+const pad = await JoyCon2.connect({ side: 'R', deadzone: 0 });
+const unsubscribe = pad.onButton('a', ({ state }) => console.log(state.stick.x));
+pad.on('buttondown', ({ button }) => {
+  const key: Button = button;
+  if (pad.isPressed(key)) void pad.vibrate(200);
+});
+pad.on('error', ({ operation, error }) => console.error(operation, error));
+pad.addEventListener('input', event => {
+  const state: InputState = event.detail;
+  console.log(state.imu.gyro.x, pad.battery.percent?.toFixed());
+});
+await pad.setPlayerLed(JOYCON2_PLAYER_LEDS.P1);
+await pad.playRumbleJson(RUMBLE_JSON_EXAMPLES.uiClick, {
+  onStep: ({ step }) => console.log(step.durationMs.toFixed()),
+});
+await pad.playRumblePattern('click');
+unsubscribe();
+await pad.disconnect();
+await pad.reconnect();
+
+// @ts-expect-error ボタン名の誤記
+pad.onButton('A', () => {});
+// @ts-expect-error 入力イベントに button はない
+pad.on('input', state => console.log(state.button));
+// @ts-expect-error 残量は不明な場合がある
+pad.battery.percent.toFixed();

@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { copyFile, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { RUMBLE_JSON_EXAMPLES } from '../src/index.js';
 
@@ -11,3 +11,4 @@ await build({
   legalComments: 'inline',
 });
 await writeFile('examples/rumble-patterns.json', JSON.stringify(RUMBLE_JSON_EXAMPLES, null, 2) + '\n');
+await copyFile('src/index.d.ts', 'dist/joycon2-webble.d.ts');

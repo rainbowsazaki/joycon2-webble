@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "python3 -m http.server 8000 --bind 127.0.0.1",
     "build": "node scripts/build.js",
-    "test": "node --test"
+    "test": "node --test && npm run typecheck",
+    "typecheck": "tsc --noEmit --strict --target ES2022 --module NodeNext type-tests/usage.ts"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
   }
 }
