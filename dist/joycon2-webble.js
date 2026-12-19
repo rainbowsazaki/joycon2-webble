@@ -557,7 +557,7 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     }
   }
   async _attachDevice(device, initOptions) {
-    const session = { ready: false };
+    const session = { ready: false, writes: Promise.resolve(), pending: 0 };
     this._session = session;
     device.addEventListener("gattserverdisconnected", this._onDisconnectBound);
     try {
@@ -569,8 +569,9 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
       this.connected = true;
       this.inputChar.addEventListener("characteristicvaluechanged", this._onInputBound);
       this._keepaliveTimer = setInterval(() => {
-        if (this.connected) this.setPlayerLed(this._playerLedMask).catch(() => {
-        });
+        if (this.connected && !session.pending) {
+          this.setPlayerLed(this._playerLedMask).catch((error) => this._reportError("keepalive", error, session));
+        }
       }, 1e3);
       return this;
     } catch (error) {
@@ -603,13 +604,33 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     }
     await this.inputChar.startNotifications();
   }
+  _reportError(operation, error, session = this._session) {
+    if (session === this._session) {
+      this.dispatchEvent(new CustomEvent("error", { detail: { operation, error } }));
+    }
+  }
+  // コマンドと振動は同じ GATT 接続を共有する。切断前の処理を次の接続に持ち越さない。
+  _write(characteristic, packet) {
+    const session = this._session;
+    if (!session || session.closing || !characteristic) {
+      throw new Error("Joy-Con 2 is not connected.");
+    }
+    session.pending++;
+    const write = session.writes.then(async () => {
+      if (session !== this._session) throw new Error("送信前に切断されました。");
+      await characteristic.writeValueWithoutResponse(packet);
+      return packet;
+    }).finally(() => session.pending--);
+    session.writes = write.catch(() => {
+    });
+    return write;
+  }
   async sendCommand(cmd, subcmd, data = []) {
     if (!this._session || !this.commandChar) {
       throw new Error("Joy-Con 2 is not connected.");
     }
     const packet = buildCommandPacket(cmd, subcmd, data);
-    await this.commandChar.writeValueWithoutResponse(packet);
-    return packet;
+    return this._write(this.commandChar, packet);
   }
   async setPlayerLed(mask = JOYCON2_PLAYER_LEDS.P1) {
     integer(mask, "mask", 15);
@@ -622,8 +643,10 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     if (imu) mask |= JOYCON2_FEATURE_FLAGS.IMU;
     if (mouse) mask |= JOYCON2_FEATURE_FLAGS.MOUSE;
     if (magnetometer) mask |= JOYCON2_FEATURE_FLAGS.MAGNETOMETER;
+    const session = this._session;
     await this.sendCommand(12, 2, [mask, 0, 0, 0]);
     await new Promise((r) => setTimeout(r, 500));
+    if (session !== this._session) throw new Error("センサー設定中に切断されました。");
     await this.sendCommand(12, 4, [mask, 0, 0, 0]);
     return mask;
   }
@@ -636,7 +659,7 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     const packet = buildHdRumble2Packet(list, this._rumbleSeq);
     this._rumbleSeq = this._rumbleSeq + 1 & 15;
     if (this.connected && this.vibrationChar) {
-      await this.vibrationChar.writeValueWithoutResponse(packet);
+      return this._write(this.vibrationChar, packet);
     }
     return packet;
   }
@@ -656,20 +679,11 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     }
     this._clearRumbleTimers();
     const sample = { lowFreq, lowAmp, highFreq, highAmp };
-    const tick = () => {
-      if (!this.connected) {
-        this._clearRumbleTimers();
-        return;
-      }
-      this.sendRumblePacket([sample, sample, sample]).catch(() => {
-      });
-    };
-    tick();
-    this._rumbleTimer = setInterval(tick, this.rumbleTickMs);
+    if (!this.connected || this._closing) throw new Error("Joy-Con 2 is not connected.");
+    this._startRumbleLoopOnly(sample);
     if (durationMs > 0) {
       this._rumbleStopTimeout = setTimeout(() => {
-        this.stopRumble().catch(() => {
-        });
+        this.stopRumble();
       }, durationMs);
     }
   }
@@ -684,35 +698,40 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
   async playRumbleJson(jsonOrObject, { onStep } = {}) {
     const pattern = parseRumbleJson(jsonOrObject);
     this._clearRumbleTimers();
-    const token = { aborted: false };
+    if (!this.connected || this._closing) throw new Error("Joy-Con 2 is not connected.");
+    const token = {};
     this._patternAbort = token;
-    for (let loop = 0; loop < pattern.repeat; loop++) {
-      if (token.aborted || !this.connected) break;
-      for (let i = 0; i < pattern.steps.length; i++) {
-        if (token.aborted || !this.connected) break;
-        const step = pattern.steps[i];
-        if (typeof onStep === "function") {
-          onStep({ loop, stepIndex: i, step });
-        }
-        if (step.isPause) {
-          this._stopRumbleLoopOnly();
-          await this.sendRumblePacket([{}, {}, {}]).catch(() => {
-          });
-          await new Promise((r) => setTimeout(r, step.durationMs));
-        } else {
-          this._startRumbleLoopOnly(step);
-          await new Promise((r) => setTimeout(r, step.durationMs));
-        }
-      }
-      if (loop < pattern.repeat - 1 && pattern.gapMs > 0 && !token.aborted && this.connected) {
+    const play = async (step) => {
+      if (step.isPause) {
         this._stopRumbleLoopOnly();
-        await this.sendRumblePacket([{}, {}, {}]).catch(() => {
-        });
-        await new Promise((r) => setTimeout(r, pattern.gapMs));
+        await this.sendRumblePacket({});
+      } else {
+        this._startRumbleLoopOnly(step);
       }
-    }
-    if (!token.aborted) {
-      await this.stopRumble();
+      if (token !== this._patternAbort) return;
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, step.durationMs);
+        token.cancel = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+    };
+    try {
+      for (let loop = 0; loop < pattern.repeat; loop++) {
+        for (const [stepIndex, step] of pattern.steps.entries()) {
+          if (token !== this._patternAbort) return;
+          onStep?.({ loop, stepIndex, step });
+          if (token !== this._patternAbort) return;
+          await play(step);
+        }
+        if (token !== this._patternAbort) return;
+        if (loop + 1 < pattern.repeat && pattern.gapMs > 0) {
+          await play({ isPause: true, durationMs: pattern.gapMs });
+        }
+      }
+    } finally {
+      if (token === this._patternAbort) await this.stopRumble();
     }
   }
   /**
@@ -735,21 +754,22 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     this._clearRumbleTimers();
     if (!this.connected || !this.vibrationChar) return;
     const silence = { lowFreq: 160, lowAmp: 0, highFreq: 320, highAmp: 0 };
-    await this.sendRumblePacket([silence, silence, silence]).catch(() => {
-    });
+    const session = this._session;
+    await this.sendRumblePacket(silence).catch((error) => this._reportError("stopRumble", error, session));
   }
   _startRumbleLoopOnly(sample) {
     this._stopRumbleLoopOnly();
+    const session = this._session;
     const tick = () => {
-      if (!this.connected) {
-        this._stopRumbleLoopOnly();
-        return;
-      }
-      this.sendRumblePacket([sample, sample, sample]).catch(() => {
+      if (session !== this._session || session.pending || session.closing) return;
+      this.sendRumblePacket(sample).catch((error) => {
+        if (this._rumbleTimer === timer) this._clearRumbleTimers();
+        this._reportError("rumble", error, session);
       });
     };
+    const timer = setInterval(tick, this.rumbleTickMs);
+    this._rumbleTimer = timer;
     tick();
-    this._rumbleTimer = setInterval(tick, this.rumbleTickMs);
   }
   _stopRumbleLoopOnly() {
     if (this._rumbleTimer) {
@@ -763,7 +783,7 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
   }
   _clearRumbleTimers() {
     if (this._patternAbort) {
-      this._patternAbort.aborted = true;
+      this._patternAbort.cancel?.();
       this._patternAbort = null;
     }
     this._stopRumbleLoopOnly();
@@ -816,7 +836,10 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
   async _close() {
     clearInterval(this._keepaliveTimer);
     try {
-      await this.stopRumble();
+      const session = this._session;
+      const stopped = this.stopRumble();
+      session.closing = true;
+      await stopped;
       await this.inputChar?.stopNotifications();
     } finally {
       try {

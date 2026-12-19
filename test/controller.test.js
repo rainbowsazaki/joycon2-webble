@@ -98,3 +98,51 @@ test('切断は一度だけ通知し、再接続ではデバイス選択とリ�
   assert.equal(count, 2);
   assert.equal(pad.lastState, null);
 });
+
+test('LEDと振動を直列送信し、書き込み失敗後も次の送信ができる', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  await Promise.all([pad.setPlayerLed(1), pad.sendRumblePacket({}), pad.playBuiltInVibration()]);
+  assert.equal(mock.peak, 1);
+  mock.failWrite = true;
+  await assert.rejects(pad.setPlayerLed(2), /write failed/);
+  mock.failWrite = false;
+  await pad.setPlayerLed(3);
+});
+
+test('振動の非同期エラーを通知し、失敗したループを停止する', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  mock.failWrite = true;
+  const failed = new Promise(resolve => pad.addEventListener('error', event => resolve(event.detail)));
+  await pad.rumble({ durationMs: 200 });
+  const { operation, error } = await failed;
+  assert.equal(operation, 'rumble');
+  assert.match(error.message, /write failed/);
+  const count = mock.writes.length;
+  await delay(40);
+  assert.equal(mock.writes.length, count);
+});
+
+test('切断した接続の送信待ちコマンドは再接続後に実行しない', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  const write = pad.playBuiltInVibration();
+  mock.device.gatt.disconnect();
+  await assert.rejects(write, /切断/);
+  await pad.reconnect();
+  assert.ok(mock.writes.every(packet => packet[0] !== 0x0a));
+});
+
+test('パターン再生を停止すると長い待機も解除される', { timeout: 1000 }, async t => {
+  mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  const steps = [];
+  const playing = pad.playRumbleJson([{ lowAmp: 0.2, durationMs: 5000 }, { pauseMs: 50 }], {
+    onStep: ({ stepIndex }) => steps.push(stepIndex),
+  });
+  await delay(10);
+  await pad.stopRumble();
+  await playing;
+  assert.deepEqual(steps, [0]);
+});
