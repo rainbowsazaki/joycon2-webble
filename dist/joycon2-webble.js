@@ -458,6 +458,30 @@ var RUMBLE_JSON_EXAMPLES = Object.freeze({
       { lowFreq: 160, lowAmp: 0.12, highFreq: 340, highAmp: 0.32, durationMs: 20 }
     ]
   },
+  success: {
+    name: "決定（短い上昇音）",
+    steps: [
+      { lowFreq: 160, lowAmp: 0.18, highFreq: 320, highAmp: 0.25, durationMs: 40 },
+      { pauseMs: 25 },
+      { lowFreq: 240, lowAmp: 0.12, highFreq: 480, highAmp: 0.36, durationMs: 65 }
+    ]
+  },
+  countdown: {
+    name: "カウントダウン（3回）",
+    repeat: 3,
+    gapMs: 940,
+    steps: [{ lowFreq: 140, lowAmp: 0.18, highFreq: 400, highAmp: 0.3, durationMs: 60 }]
+  },
+  softPulse: {
+    name: "ゆるやかな脈動",
+    steps: [0.08, 0.16, 0.28, 0.4, 0.28, 0.16, 0.08].map((lowAmp) => ({
+      lowFreq: 110,
+      lowAmp,
+      highFreq: 220,
+      highAmp: lowAmp / 3,
+      durationMs: 60
+    }))
+  },
   coinChime: {
     name: "アイテム取得（音階上昇）",
     repeat: 1,
@@ -592,8 +616,12 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
       if (detail.button === button) listener(detail);
     });
   }
-  vibrate(durationMs = 300) {
-    return this.rumble({ durationMs });
+  async vibrate(durationMs = 300, strength = 1) {
+    if (!Number.isFinite(strength) || strength < 0 || strength > 1) {
+      throw new RangeError("strength は 0〜1 で指定してください。");
+    }
+    if (!strength) return this.stopRumble();
+    return this.rumble({ durationMs, lowAmp: 0.5 * strength, highAmp: 0.3 * strength });
   }
   static isSupported() {
     return typeof navigator !== "undefined" && Boolean(navigator.bluetooth);
@@ -1065,10 +1093,10 @@ var JoyCon2Pair = class extends EventTarget {
   isPressed(button) {
     return Boolean(this.left?.isPressed(button) || this.right?.isPressed(button));
   }
-  async vibrate(durationMs = 300) {
+  async vibrate(durationMs = 300, strength = 1) {
     const pads = [this.left, this.right].filter((pad) => pad?.connected);
     if (!pads.length) throw new Error("Joy-Con 2 is not connected.");
-    await Promise.all(pads.map((pad) => pad.vibrate(durationMs)));
+    await Promise.all(pads.map((pad) => pad.vibrate(durationMs, strength)));
   }
   async disconnect(side) {
     if (side === void 0) {

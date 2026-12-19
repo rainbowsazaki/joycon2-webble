@@ -327,3 +327,15 @@ test('IMU時刻の停止時は受信間隔を使い、長時間の通信断で�
   assert.equal(tracker.update(imu, 10).rotation.x, 1);
   assert.equal(tracker.update(imu, 510).rotation.x, 1);
 });
+
+test('簡易振動の強度を調整し、強度0で連続振動を停止する', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  await assert.rejects(pad.vibrate(20, 2), RangeError);
+  await pad.vibrate(0, 0.5);
+  await pad.vibrate(0, 0);
+  const { buildHdRumble2Packet } = await import('../dist/joycon2-webble.js');
+  const sample = { lowAmp: 0.25, highAmp: 0.15 };
+  assert.deepEqual(mock.writes.at(-2), buildHdRumble2Packet([sample, sample, sample]));
+  assert.ok(mock.writes.at(-1).slice(2).every(byte => !byte));
+});

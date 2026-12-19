@@ -98,7 +98,7 @@ export const JOYCON2_UUIDS: Readonly<Record<
 export const JOYCON2_FEATURE_FLAGS: Readonly<Record<'IMU' | 'MOUSE' | 'BATTERY_CURRENT' | 'MAGNETOMETER', number>>;
 export const JOYCON2_PLAYER_LEDS: Readonly<Record<'P1' | 'P2' | 'P3' | 'P4' | 'OFF', number>>;
 export const RUMBLE_JSON_EXAMPLES: Readonly<Record<
-  'uiClick' | 'hardTap' | 'heavyImpact' | 'heartbeat' | 'errorBuzz' | 'dialScroll' | 'coinChime', Pattern>>;
+  'uiClick' | 'hardTap' | 'heavyImpact' | 'heartbeat' | 'errorBuzz' | 'dialScroll' | 'coinChime' | 'success' | 'countdown' | 'softPulse', Pattern>>;
 export const RUMBLE_PRESETS: Readonly<Record<
   'click' | 'doubleTap' | 'heartbeat' | 'ringtone' | 'impact' | 'sweepUp', readonly Step[]>>;
 export type Preset = keyof typeof RUMBLE_JSON_EXAMPLES | keyof typeof RUMBLE_PRESETS;
@@ -146,7 +146,7 @@ export class JoyCon2 extends EventTarget {
   sendCommand(cmd: number, subcmd: number, data?: Bytes): Promise<Uint8Array>;
   playBuiltInVibration(sampleId?: number): Promise<Uint8Array>;
   sendRumblePacket(samples: RumbleSample | readonly RumbleSample[]): Promise<Uint8Array>;
-  vibrate(durationMs?: number): Promise<void>;
+  vibrate(durationMs?: number, strength?: number): Promise<void>;
   rumble(options?: RumbleOptions): Promise<void>;
   playRumblePattern(patternOrName: Preset | PatternInput): Promise<void>;
   playRumbleJson(input: string | PatternInput, options?: {
@@ -171,5 +171,5 @@ export class JoyCon2Pair extends EventTarget {
   disconnect(side?: Side): Promise<void>;
   on<K extends keyof PairEvents>(type: K, listener: (detail: PairEvents[K]) => void): () => void;
   isPressed(button: Button): boolean;
-  vibrate(durationMs?: number): Promise<void>;
+  vibrate(durationMs?: number, strength?: number): Promise<void>;
 }

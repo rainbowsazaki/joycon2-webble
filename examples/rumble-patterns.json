@@ -117,6 +117,96 @@
       }
     ]
   },
+  "success": {
+    "name": "決定（短い上昇音）",
+    "steps": [
+      {
+        "lowFreq": 160,
+        "lowAmp": 0.18,
+        "highFreq": 320,
+        "highAmp": 0.25,
+        "durationMs": 40
+      },
+      {
+        "pauseMs": 25
+      },
+      {
+        "lowFreq": 240,
+        "lowAmp": 0.12,
+        "highFreq": 480,
+        "highAmp": 0.36,
+        "durationMs": 65
+      }
+    ]
+  },
+  "countdown": {
+    "name": "カウントダウン（3回）",
+    "repeat": 3,
+    "gapMs": 940,
+    "steps": [
+      {
+        "lowFreq": 140,
+        "lowAmp": 0.18,
+        "highFreq": 400,
+        "highAmp": 0.3,
+        "durationMs": 60
+      }
+    ]
+  },
+  "softPulse": {
+    "name": "ゆるやかな脈動",
+    "steps": [
+      {
+        "lowFreq": 110,
+        "lowAmp": 0.08,
+        "highFreq": 220,
+        "highAmp": 0.02666666666666667,
+        "durationMs": 60
+      },
+      {
+        "lowFreq": 110,
+        "lowAmp": 0.16,
+        "highFreq": 220,
+        "highAmp": 0.05333333333333334,
+        "durationMs": 60
+      },
+      {
+        "lowFreq": 110,
+        "lowAmp": 0.28,
+        "highFreq": 220,
+        "highAmp": 0.09333333333333334,
+        "durationMs": 60
+      },
+      {
+        "lowFreq": 110,
+        "lowAmp": 0.4,
+        "highFreq": 220,
+        "highAmp": 0.13333333333333333,
+        "durationMs": 60
+      },
+      {
+        "lowFreq": 110,
+        "lowAmp": 0.28,
+        "highFreq": 220,
+        "highAmp": 0.09333333333333334,
+        "durationMs": 60
+      },
+      {
+        "lowFreq": 110,
+        "lowAmp": 0.16,
+        "highFreq": 220,
+        "highAmp": 0.05333333333333334,
+        "durationMs": 60
+      },
+      {
+        "lowFreq": 110,
+        "lowAmp": 0.08,
+        "highFreq": 220,
+        "highAmp": 0.02666666666666667,
+        "durationMs": 60
+      }
+    ]
+  },
   "coinChime": {
     "name": "アイテム取得（音階上昇）",
     "repeat": 1,

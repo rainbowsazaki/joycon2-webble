@@ -44,3 +44,5 @@ pad.on('batterychange', ({ percent }) => console.log(percent));
 pad.configureMotion({ shakeThreshold: 2.5 });
 pad.on('shake', motion => console.log(motion.tilt?.roll, motion.rotation.z));
 pad.resetMotion();
+await pair.vibrate(80, 0.5);
+await pad.playRumblePattern('softPulse');

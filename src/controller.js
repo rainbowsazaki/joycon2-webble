@@ -131,8 +131,12 @@ export class JoyCon2 extends EventTarget {
     });
   }
 
-  vibrate(durationMs = 300) {
-    return this.rumble({ durationMs });
+  async vibrate(durationMs = 300, strength = 1) {
+    if (!Number.isFinite(strength) || strength < 0 || strength > 1) {
+      throw new RangeError('strength は 0〜1 で指定してください。');
+    }
+    if (!strength) return this.stopRumble();
+    return this.rumble({ durationMs, lowAmp: 0.5 * strength, highAmp: 0.3 * strength });
   }
 
   static isSupported() {

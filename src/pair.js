@@ -60,10 +60,10 @@ export class JoyCon2Pair extends EventTarget {
     return Boolean(this.left?.isPressed(button) || this.right?.isPressed(button));
   }
 
-  async vibrate(durationMs = 300) {
+  async vibrate(durationMs = 300, strength = 1) {
     const pads = [this.left, this.right].filter(pad => pad?.connected);
     if (!pads.length) throw new Error('Joy-Con 2 is not connected.');
-    await Promise.all(pads.map(pad => pad.vibrate(durationMs)));
+    await Promise.all(pads.map(pad => pad.vibrate(durationMs, strength)));
   }
 
   async disconnect(side) {
