@@ -1,3 +1,4 @@
+import { MotionTracker } from './motion.js';
 import { integer, validateFlags, validateInput } from './validation.js';
 import { JOYCON2_COMPANY_ID, JOYCON2_UUIDS, JOYCON2_PLAYER_LEDS, JOYCON2_FEATURE_FLAGS } from './constants.js';
 import { buildCommandPacket } from './command.js';
@@ -26,6 +27,8 @@ export class JoyCon2 extends EventTarget {
     validateInput(side, deadzone);
     integer(rumbleTickMs, 'rumbleTickMs', 2147483647, 1);
     this.side = side;
+    this._tracker = new MotionTracker();
+    this.motion = null;
     this._sensitivity = 1;
     this._surfaceThreshold = 1000;
     this.deadzone = deadzone;
@@ -77,6 +80,18 @@ export class JoyCon2 extends EventTarget {
 
   resetStickCalibration() {
     this._calibration = undefined;
+  }
+
+  resetMotion() {
+    this._tracker.reset();
+    this.motion = null;
+  }
+
+  configureMotion({ shakeThreshold = 2 } = {}) {
+    if (!Number.isFinite(shakeThreshold) || shakeThreshold <= 1) {
+      throw new RangeError('shakeThreshold は 1 より大きい値で指定してください。');
+    }
+    this._tracker.shakeThreshold = shakeThreshold;
   }
 
   get mouse() {
@@ -499,6 +514,14 @@ export class JoyCon2 extends EventTarget {
     const previous = this.lastState;
     updateMouse(state.mouse, previous?.mouse, this._sensitivity, this._surfaceThreshold);
     this.lastState = state;
+    if (state.rawLength >= 60) {
+      this.motion = this._tracker.update(state.imu, performance.now());
+      if (this.motion.shake) {
+        this.dispatchEvent(new CustomEvent('shake', { detail: this.motion }));
+      }
+    } else {
+      this.resetMotion();
+    }
     const { battery, mouse } = state;
     if (mouse.dx || mouse.dy) {
       this.dispatchEvent(new CustomEvent('mousemove', { detail: mouse }));
@@ -532,6 +555,7 @@ export class JoyCon2 extends EventTarget {
     this._keepaliveTimer = null;
     this.server = this.service = this.commandChar = this.inputChar = this.vibrationChar = null;
     this.lastState = null;
+    this.resetMotion();
     this._prevButtons = {};
     this._rumbleSeq = 0;
     if (!session?.ready) return;

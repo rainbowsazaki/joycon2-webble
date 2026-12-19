@@ -20,6 +20,12 @@ export interface Battery {
   percent: number | null;
 }
 export interface Vector3 { x: number; y: number; z: number }
+export interface Motion {
+  tilt: { roll: number; pitch: number } | null;
+  rotation: Vector3;
+  strength: number;
+  shake: boolean;
+}
 export interface InputState {
   side: Side;
   counter: number;
@@ -77,6 +83,7 @@ export interface JoyCon2Events {
   rawreport: DataView;
   mousemove: InputState['mouse'];
   batterychange: Battery;
+  shake: Motion;
   buttondown: ButtonDetail;
   buttonup: ButtonDetail;
   disconnect: { side: Side };
@@ -118,6 +125,9 @@ export class JoyCon2 extends EventTarget {
   calibrateStick(options?: Partial<StickCalibration>): StickCalibration;
   resetStickCalibration(): void;
   readonly battery: Battery;
+  readonly motion: Motion | null;
+  resetMotion(): void;
+  configureMotion(options?: { shakeThreshold?: number }): void;
   readonly mouse: InputState['mouse'];
   configureMouse(options?: { sensitivity?: number; surfaceThreshold?: number }): void;
   deadzone: number;

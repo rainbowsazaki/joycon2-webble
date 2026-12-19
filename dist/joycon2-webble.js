@@ -1,3 +1,45 @@
+// src/motion.js
+var degrees = 180 / Math.PI;
+var maxGapMs = 100;
+var MotionTracker = class {
+  constructor() {
+    this.shakeThreshold = 2;
+    this.reset();
+  }
+  reset() {
+    this.rotation = { x: 0, y: 0, z: 0 };
+    this.previous = null;
+    this.lastShake = -Infinity;
+    this.armed = true;
+  }
+  update(imu, now) {
+    const { accel, gyro, timestamp } = imu;
+    const strength = Math.hypot(accel.x, accel.y, accel.z);
+    const tilt = strength > 0 ? {
+      roll: Math.atan2(accel.y, accel.z) * degrees,
+      pitch: Math.atan2(-accel.x, Math.hypot(accel.y, accel.z)) * degrees
+    } : null;
+    const prev = this.previous;
+    if (prev && now - prev.now <= maxGapMs) {
+      const deviceMs = (timestamp - prev.timestamp >>> 0) / 1e3;
+      const dt = deviceMs > 0 && deviceMs <= maxGapMs ? deviceMs : now - prev.now;
+      const rotation = {};
+      for (const axis of ["x", "y", "z"]) {
+        rotation[axis] = this.rotation[axis] + (prev.gyro[axis] + gyro[axis]) * dt / 2e3;
+      }
+      this.rotation = rotation;
+    }
+    this.previous = { now, timestamp, gyro };
+    if (strength < 1 + (this.shakeThreshold - 1) / 2) this.armed = true;
+    const shake = this.armed && strength >= this.shakeThreshold && now - this.lastShake >= 300;
+    if (shake) {
+      this.lastShake = now;
+      this.armed = false;
+    }
+    return { tilt, rotation: { ...this.rotation }, strength, shake };
+  }
+};
+
 // src/validation.js
 function integer(value, name, max = 255, min = 0) {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -460,6 +502,8 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     validateInput(side, deadzone);
     integer(rumbleTickMs, "rumbleTickMs", 2147483647, 1);
     this.side = side;
+    this._tracker = new MotionTracker();
+    this.motion = null;
     this._sensitivity = 1;
     this._surfaceThreshold = 1e3;
     this.deadzone = deadzone;
@@ -506,6 +550,16 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
   }
   resetStickCalibration() {
     this._calibration = void 0;
+  }
+  resetMotion() {
+    this._tracker.reset();
+    this.motion = null;
+  }
+  configureMotion({ shakeThreshold = 2 } = {}) {
+    if (!Number.isFinite(shakeThreshold) || shakeThreshold <= 1) {
+      throw new RangeError("shakeThreshold は 1 より大きい値で指定してください。");
+    }
+    this._tracker.shakeThreshold = shakeThreshold;
   }
   get mouse() {
     return this.lastState?.mouse ?? neutral.mouse;
@@ -883,6 +937,14 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     const previous = this.lastState;
     updateMouse(state.mouse, previous?.mouse, this._sensitivity, this._surfaceThreshold);
     this.lastState = state;
+    if (state.rawLength >= 60) {
+      this.motion = this._tracker.update(state.imu, performance.now());
+      if (this.motion.shake) {
+        this.dispatchEvent(new CustomEvent("shake", { detail: this.motion }));
+      }
+    } else {
+      this.resetMotion();
+    }
     const { battery, mouse } = state;
     if (mouse.dx || mouse.dy) {
       this.dispatchEvent(new CustomEvent("mousemove", { detail: mouse }));
@@ -912,6 +974,7 @@ var JoyCon2 = class _JoyCon2 extends EventTarget {
     this._keepaliveTimer = null;
     this.server = this.service = this.commandChar = this.inputChar = this.vibrationChar = null;
     this.lastState = null;
+    this.resetMotion();
     this._prevButtons = {};
     this._rumbleSeq = 0;
     if (!session?.ready) return;

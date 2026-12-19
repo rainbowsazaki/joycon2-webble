@@ -41,3 +41,6 @@ pad.resetStickCalibration();
 pad.configureMouse({ sensitivity: 1.5 });
 pad.on('mousemove', ({ dx, dy }) => console.log(dx, dy));
 pad.on('batterychange', ({ percent }) => console.log(percent));
+pad.configureMotion({ shakeThreshold: 2.5 });
+pad.on('shake', motion => console.log(motion.tilt?.roll, motion.rotation.z));
+pad.resetMotion();

@@ -293,3 +293,37 @@ test('初回と残量・充電状態の変化時にだけバッテリーを通�
   mock.report(0, v => v.setUint16(31, 4150, true));
   assert.deepEqual(values, [[80, false], [80, true], [100, false]]);
 });
+
+test('加速度から傾き、ジャイロから相対角を求め、シェイクの重複通知を防ぐ', async t => {
+  const mock = mockBluetooth(t);
+  const pad = await JoyCon2.connect(options);
+  const shakes = [];
+  pad.on('shake', motion => shakes.push(motion.strength));
+  assert.throws(() => pad.configureMotion({ shakeThreshold: 1 }));
+  pad.configureMotion({ shakeThreshold: 1.5 });
+  const sample = (timestamp, y) => mock.report(0, view => {
+    view.setUint32(42, timestamp, true);
+    view.setInt16(50, y, true);
+    view.setInt16(58, 1000, true);
+  });
+  sample(0xfffffff0, 4096);
+  assert.equal(pad.motion.tilt.roll, 90);
+  sample(9984, 8192);
+  assert.ok(Math.abs(pad.motion.rotation.z - 0.607) < 1e-6);
+  sample(19984, 8192);
+  assert.deepEqual(shakes, [2]);
+  pad.resetMotion();
+  sample(29984, 4096);
+  assert.equal(pad.motion.rotation.z, 0);
+  mock.device.gatt.disconnect();
+  assert.equal(pad.motion, null);
+});
+
+test('IMU時刻の停止時は受信間隔を使い、長時間の通信断では積算しない', async () => {
+  const { MotionTracker } = await import('../src/motion.js');
+  const tracker = new MotionTracker();
+  const imu = { timestamp: 0, gyro: { x: 100, y: 0, z: 0 }, accel: { x: 0, y: 0, z: 1 } };
+  tracker.update(imu, 0);
+  assert.equal(tracker.update(imu, 10).rotation.x, 1);
+  assert.equal(tracker.update(imu, 510).rotation.x, 1);
+});
