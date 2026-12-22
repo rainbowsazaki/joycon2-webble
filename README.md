@@ -107,11 +107,11 @@ npm test
 
 Joy-Con 2 の通信と入力形式を調査し、資料や動作例を公開してくださった皆さんに感謝します。
 
-| 公開プロジェクト | 参考資料 |
-| --- | --- |
-| [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research) | [Bluetooth インターフェース](https://github.com/ndeadly/switch2_controller_research/blob/master/bluetooth_interface.md)、[HID レポート](https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md) |
-| [matiaspalmac/everything-imu](https://github.com/matiaspalmac/everything-imu) | [デバイス別のセンサー情報](https://github.com/matiaspalmac/everything-imu/blob/main/DEVICES.md) |
-| [seedds/nxnative](https://github.com/seedds/nxnative) | [振動関連のサービスと SDK 呼び出し](https://github.com/seedds/nxnative/blob/main/docs/reference/services.md) |
-| [mascii/joy-con-2-web-bluetooth-api-demo](https://github.com/mascii/joy-con-2-web-bluetooth-api-demo) | Web Bluetooth で Joy-Con 2 を操作するデモ |
+| 公開プロジェクト | 参考資料 | 公開元のライセンス |
+| --- | --- | --- |
+| [ndeadly/switch2_controller_research](https://github.com/ndeadly/switch2_controller_research) | [Bluetooth インターフェース](https://github.com/ndeadly/switch2_controller_research/blob/master/bluetooth_interface.md)、[HID レポート](https://github.com/ndeadly/switch2_controller_research/blob/master/hid_reports.md) | 明示を確認できず |
+| [matiaspalmac/everything-imu](https://github.com/matiaspalmac/everything-imu) | [デバイス別のセンサー情報](https://github.com/matiaspalmac/everything-imu/blob/main/DEVICES.md) | [MIT](https://github.com/matiaspalmac/everything-imu/blob/main/LICENSE) |
+| [seedds/nxnative](https://github.com/seedds/nxnative) | [振動関連のサービスと SDK 呼び出し](https://github.com/seedds/nxnative/blob/main/docs/reference/services.md) | [MIT](https://github.com/seedds/nxnative/blob/main/LICENSE) |
+| [mascii/joy-con-2-web-bluetooth-api-demo](https://github.com/mascii/joy-con-2-web-bluetooth-api-demo) | Web Bluetooth で Joy-Con 2 を操作するデモ | [MIT](https://github.com/mascii/joy-con-2-web-bluetooth-api-demo/blob/main/LICENSE) |
 
 リンク先の資料とコードには、それぞれの公開元が定める利用条件が適用されます。
