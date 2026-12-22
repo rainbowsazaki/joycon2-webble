@@ -25,6 +25,8 @@ body {
 .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
 .grid-half { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 860px) { .grid-2, .grid-half { grid-template-columns: 1fr; } }
+nav a { color: var(--sky); text-underline-offset: 3px; }
+nav { margin-bottom: 8px; }
 h1 { margin: 6px 0 4px; font-size: 22px; }
 h2 { margin: 0 0 6px; font-size: 16px; }
 .muted { color: var(--muted); font-size: 12px; }
