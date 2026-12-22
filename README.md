@@ -115,3 +115,9 @@ Joy-Con 2 の通信と入力形式を調査し、資料や動作例を公開し�
 | [mascii/joy-con-2-web-bluetooth-api-demo](https://github.com/mascii/joy-con-2-web-bluetooth-api-demo) | Web Bluetooth で Joy-Con 2 を操作するデモ | [MIT](https://github.com/mascii/joy-con-2-web-bluetooth-api-demo/blob/main/LICENSE) |
 
 リンク先の資料とコードには、それぞれの公開元が定める利用条件が適用されます。
+
+## ライセンス
+
+[MIT License](LICENSE) · Copyright (c) 2026 rainbowsazaki
+
+配布用の JavaScript と型定義にはライセンス全文を収録しています。再配布時は、著作権表示と許諾文を残してください。

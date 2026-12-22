@@ -45,3 +45,12 @@ test('繰り返しと休止を合計し、範囲外の振幅は拒否する', ()
   assert.equal(pattern.steps[1].isPause, true);
   assert.throws(() => src.parseRumbleJson([{ lowAmp: 2 }]), /lowAmp/);
 });
+
+test('配布用JSと型定義の先頭にルートのライセンス全文を収録する', async () => {
+  const license = await readFile(new URL('../LICENSE', import.meta.url), 'utf8');
+  assert.match(license, /^MIT License\n\nCopyright \(c\) 2026 rainbowsazaki\n/);
+  for (const file of ['joycon2-webble.js', 'joycon2-webble.d.ts']) {
+    const content = await readFile(new URL('../dist/' + file, import.meta.url), 'utf8');
+    assert.ok(content.startsWith(`/*!\n${license.trimEnd()}\n*/\n`), file);
+  }
+});

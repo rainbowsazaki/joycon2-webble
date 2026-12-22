@@ -1,5 +1,6 @@
 {
   "name": "joycon2-webble",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
