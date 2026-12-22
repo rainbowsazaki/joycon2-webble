@@ -2,7 +2,7 @@
 
 Joy-Con 2（L / R）を Web Bluetooth でブラウザから操作する、非公式の JavaScript ライブラリです。配布用の ES モジュールは **JS ファイル1つ**で動きます。TypeScript 用の型定義も同梱しています。
 
-[API リファレンス](docs/api.md) · [ボタン入力の例](examples/buttons.html) · [左右同時接続の例](examples/pair.html) · [振動エディタ](demo/index.html)
+**[デモを開く](https://rainbowsazaki.github.io/joycon2-webble/demo/)** · [ボタン入力](https://rainbowsazaki.github.io/joycon2-webble/examples/buttons.html) · [左右同時接続](https://rainbowsazaki.github.io/joycon2-webble/examples/pair.html) · [API リファレンス](docs/api.md)
 
 > このプロジェクトは任天堂株式会社と関係がなく、同社の承認やサポートを受けていません。製品名は対応機器を示すために使用しています。
 
@@ -18,7 +18,7 @@ Joy-Con 2（L / R）を Web Bluetooth でブラウザから操作する、非公
 
 [Web Bluetooth API](https://developer.mozilla.org/ja/docs/Web/API/Web_Bluetooth_API) 対応ブラウザで、HTTPS または localhost から開いてください。最初の機器選択はボタンのクリックなど、ユーザーの操作から呼び出します。ブラウザで API が利用できるかは `JoyCon2.isSupported()` で確認できます。
 
-実機がなくても、[デモ](#開発)のシミュレーションで入力表示と振動パターンの編集を試せます。Bluetooth 通信の自動テストにはモックを使用しています。実機での接続安定性、振動、センサー精度は未確認です。
+実機がなくても、[デモ](https://rainbowsazaki.github.io/joycon2-webble/demo/)のシミュレーションで入力表示と振動パターンの編集を試せます。Bluetooth 通信の自動テストにはモックを使用しています。実機での接続安定性、振動、センサー精度は未確認です。
 
 ## 使い方
 
